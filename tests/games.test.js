@@ -36,6 +36,18 @@ t('trait d\'union oublié : accepté, mais signalé',()=>{
   assert.ok(!G.hyphenMissed('porte\u2011à\u2011faux','Porte-à-faux'),'autre signe de trait d\'union');
   assert.ok(!G.hyphenMissed('mur-porteur','Mur porteur'));assert.ok(!G.hyphenMissed('poutre','Porte-à-faux'));
 });
+t('fin de paquet : mots à écrire seulement si tout est « Maîtrisé »',()=>{
+  const D='2026-12-29T10:00:00.000Z',c=(id,q,a,o)=>({id,question:q,answer:a,box:3,lastSeen:D,...o});
+  const l=[c('1','Pièce au-dessus d\'une baie','Linteau'),c('2','Donnée','Truelle',{xText:'Outil de maçon'}),c('3','Aire','$x^2$')];
+  assert.deepStrictEqual(G.toCheck(l,'a').map(x=>[x.id,x.answers]),[['1',['Linteau']],['2',['Truelle','Outil de maçon']]]);
+  assert.deepStrictEqual(G.toCheck([...l,c('4','q','Mur',{box:2})],'a'),[]);assert.deepStrictEqual(G.toCheck([],'a'),[]);
+  // déjà écrit, y compris si le serveur écrit la date autrement ; étudié depuis : à réécrire
+  const done={1:G.seenMs(l[0])};
+  assert.deepStrictEqual(G.toCheck([{...l[0],lastSeen:'2026-12-29T10:00:00+00:00'},l[1]],'a',done).map(x=>x.id),['2']);
+  assert.strictEqual(G.toCheck([{...l[0],lastSeen:'2026-12-30T10:00:00Z'}],'a',done).length,1);
+  assert.strictEqual(G.matchAnswer(['Truelle','Outil de maçon'],'outil de macon'),1);assert.strictEqual(G.matchAnswer(['Truelle'],'truele'),-1);
+  assert.strictEqual(G.toCheck([c('5','Linteau','Barre')],'q')[0].answers[0],'Linteau');
+});
 t('état abîmé ou absent : on repart des vies de départ',()=>{
   assert.deepStrictEqual(G.cleanState(null,3),{ms:0,lives:3,ready:false});
   assert.deepStrictEqual(G.cleanState({ms:'x',lives:-2,ready:1},4),{ms:0,lives:4,ready:true});
