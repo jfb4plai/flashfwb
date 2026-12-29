@@ -10,7 +10,7 @@
   const FORMULA=/\$\S(?:[^$\n]*?\S)?\$/;
   const STOP=new Set(['de','du','des','d','la','le','les','l','un','une','et','ou','en','au','aux','a','non','par','pour','sur','sous']);
 
-  // ===== Temps d'étude et vies (aucun nom : seulement l'identifiant du paquet, gardé sur l'appareil) =====
+  // ===== Temps d'étude et vies (tous paquets confondus, gardés sur l'appareil, sans aucun nom) =====
   function newState(startLives){return{ms:0,lives:startLives,ready:false}}
   function cleanState(s,startLives){
     if(!s||typeof s!=='object')return newState(startLives);
@@ -36,6 +36,9 @@
       .replace(/[\s\-\u2010-\u2015'\u2019]+/g,' ').replace(/[.!?…]+$/,'').trim();
   }
   function sameAnswer(a,b){const x=norm(a);return !!x&&x===norm(b)}
+  // Bonne réponse, mais avec au moins un trait d'union oublié
+  const dashes=t=>(String(t||'').match(/[\-\u2010-\u2015]/g)||[]).length;
+  function hyphenMissed(given,answer){return sameAnswer(given,answer)&&dashes(given)<dashes(answer)}
   const stem=w=>norm(w).replace(/[sx]$/,'');
   // Cache dans l'indice les mots de la réponse (« Mur extérieur… » pour « Mur de façade »)
   function mask(clue,answer){
@@ -118,5 +121,5 @@
 
   function clock(ms){const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 
-  return{RULES,newState,cleanState,addStudy,startGame,loseLife,livesText,minutesLeft,norm,sameAnswer,mask,firstLetter,shuffle,toItem,writable,questions,pieces,lettersOk,pairRound,available,draw,clock};
+  return{RULES,newState,cleanState,addStudy,startGame,loseLife,livesText,minutesLeft,norm,sameAnswer,hyphenMissed,mask,firstLetter,shuffle,toItem,writable,questions,pieces,lettersOk,pairRound,available,draw,clock};
 });

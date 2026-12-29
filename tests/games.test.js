@@ -29,6 +29,13 @@ t('passer retire une demi-vie, gardée à la réouverture',()=>{
   assert.strictEqual(G.loseLife({...s,lives:.5},G.RULES.skipCost).lives,0);
   assert.strictEqual(G.livesText(3),'3 vies');assert.strictEqual(G.livesText(2.5),'2½ vies');assert.strictEqual(G.livesText(1.5),'1½ vie');assert.strictEqual(G.livesText(.5),'½ vie');assert.strictEqual(G.livesText(0),'0 vie');
 });
+t('trait d\'union oublié : accepté, mais signalé',()=>{
+  assert.ok(G.sameAnswer('porte a faux','Porte-à-faux'));
+  assert.ok(G.hyphenMissed('porte a faux','Porte-à-faux'));assert.ok(G.hyphenMissed('porte-à faux','Porte-à-faux'));
+  assert.ok(!G.hyphenMissed('PORTE-A-FAUX','Porte-à-faux'),'accent et majuscule ne comptent pas');
+  assert.ok(!G.hyphenMissed('porte\u2011à\u2011faux','Porte-à-faux'),'autre signe de trait d\'union');
+  assert.ok(!G.hyphenMissed('mur-porteur','Mur porteur'));assert.ok(!G.hyphenMissed('poutre','Porte-à-faux'));
+});
 t('état abîmé ou absent : on repart des vies de départ',()=>{
   assert.deepStrictEqual(G.cleanState(null,3),{ms:0,lives:3,ready:false});
   assert.deepStrictEqual(G.cleanState({ms:'x',lives:-2,ready:1},4),{ms:0,lives:4,ready:true});

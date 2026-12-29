@@ -333,7 +333,7 @@ body.editing .dys-fab{bottom:70px}
     <h4>Pause jeu des élèves</h4>
     <label for="glives-n" style="font-size:16px">Vies de départ, pour tous vos paquets
       <input type="number" id="glives-n" min="1" max="10" step="1" value="3" inputmode="numeric" style="width:5em;font-size:16px;padding:6px" onchange="saveTeacherLives()"></label>
-    <small class="help">Après 25 minutes d'étude, l'élève reçoit 5 vies et peut jouer 3 minutes. Un nouveau nombre de départ vaut pour les appareils où le paquet n'a pas encore été ouvert.</small>
+    <small class="help">Après 25 minutes d'étude, l'élève reçoit 5 vies et peut jouer 3 minutes. Un nouveau nombre de départ vaut pour les appareils où aucun paquet n'a encore été ouvert. Minutes et vies se cumulent sur tous les paquets de l'élève.</small>
   </div>
 </div>
 
@@ -1885,13 +1885,13 @@ function reviewAll(){spacingOff=true;restartStudy()}
 function restartStudy(){buildQ();document.getElementById('cview').style.display='none';renderStudy()}
 
 // ===== PAUSE JEU (élève) — règles pures et testées : games-core.js (FlashGames) =====
-// Gardé sur l'appareil seulement, par identifiant de paquet : temps d'étude, vies, partie disponible. Aucun prénom ni code élève.
+// Gardé sur l'appareil seulement, tous paquets confondus : temps d'étude, vies, partie disponible. Aucun prénom ni code élève.
 const GAME_KEY='flashplai_jeu',CLOCK_KEY='flashplai_chrono';
 const GAME_NAMES={mot:'Qui suis-je ?',paires:'Les paires',lettres:'Lettres à replacer'};
 let gs=null,game=null,lastTick=0,unsaved=0,hasV11=true,teacherLives=3;
-function readGames(){try{return JSON.parse(localStorage.getItem(GAME_KEY)||'{}')||{}}catch{return{}}}
-function saveGameState(){unsaved=0;if(!gs||!isStudent||!studyDeck)return;try{const all=readGames();all[studyDeck.id]=gs;localStorage.setItem(GAME_KEY,JSON.stringify(all))}catch{}}
-function loadGameState(){gs=isStudent&&studyDeck?FlashGames.cleanState(readGames()[studyDeck.id],studyDeck.lives||FlashGames.RULES.startLives):null;if(gs)saveGameState()}
+function readGame(){try{return JSON.parse(localStorage.getItem(GAME_KEY)||'null')}catch{return null}}
+function saveGameState(){unsaved=0;if(!gs||!isStudent||!studyDeck)return;try{localStorage.setItem(GAME_KEY,JSON.stringify(gs))}catch{}}
+function loadGameState(){gs=isStudent&&studyDeck?FlashGames.cleanState(readGame(),studyDeck.lives||FlashGames.RULES.startLives):null;if(gs)saveGameState()}
 const livesTxt=FlashGames.livesText;
 // Bandeau au-dessus des cartes : la partie est proposée, jamais imposée
 function renderGameBar(){
@@ -1946,7 +1946,12 @@ function found(n){game.found+=n;drawLives()}
 // Une mauvaise réponse retire une vie, « Passer » une demi-vie. À 0, le jeu s'arrête.
 function spend(cost){game.lives=FlashGames.loseLife(game,cost).lives;if(!game.trial&&gs){gs=FlashGames.loseLife(gs,cost);saveGameState()}drawLives()}
 function wrong(){spend(1);if(game.lives<=0){endGame('lives');return false}return true}
-function later(fn){const g=game;g.lock=true;setTimeout(()=>{if(game===g&&!g.over){g.lock=false;fn()}},1100)}
+function later(fn,ms){const g=game;g.lock=true;setTimeout(()=>{if(game===g&&!g.over){g.lock=false;fn()}},ms||1100)}
+// Seul cas où un jeu change une boîte : trait d'union oublié, la carte retourne dans « A revoir »
+function backToReview(id){
+  const c=!game.trial&&studyCards.find(x=>x.id===id);if(!c)return;
+  c.box=1;c.lastSeen=new Date().toISOString();updateProgress(id,1,c.lastSeen).catch(e=>console.warn('[FlashPLAI] boîte non enregistrée :',e));
+}
 const gimg=u=>u?'<img src="'+esc(u)+'" alt="">':'';
 
 function nextRound(){
@@ -1975,7 +1980,11 @@ function moreClue(){
 }
 function checkWord(){
   if(game.lock)return;const v=document.getElementById('gin');if(!v.value.trim())return;
-  if(FlashGames.sameAnswer(v.value,game.q.answer)){found(1);gmsg('Oui : '+game.q.answer,'ok');later(nextRound)}
+  if(FlashGames.sameAnswer(v.value,game.q.answer)){
+    found(1);
+    if(FlashGames.hyphenMissed(v.value,game.q.answer)){backToReview(game.q.id);gmsg('Oui, mais avec un trait d\'union : '+game.q.answer+'. Carte à revoir.','ok');later(nextRound,2500)}
+    else{gmsg('Oui : '+game.q.answer,'ok');later(nextRound)}
+  }
   else if(wrong()){gmsg('Ce n\'est pas ce mot. Essaie encore ou passe.','no');v.select()}
 }
 function skipWord(){if(game.lock)return;spend(FlashGames.RULES.skipCost);gmsg('La réponse était : '+game.q.answer);later(()=>game.lives<=0?endGame('lives'):nextRound())}
@@ -2016,7 +2025,7 @@ function endGame(why){
   document.getElementById('gbody').innerHTML='<div class="complt" style="display:block"><h2 style="font-size:20px;font-weight:500;margin-bottom:6px">'+t+'</h2><p style="font-size:16px;margin-bottom:6px">'+(game.found?game.found+' mot'+(game.found>1?'s':'')+' retrouvé'+(game.found>1?'s':'')+'.':'Aucun mot retrouvé cette fois.')+'</p><p style="font-size:16px;color:var(--tx2);margin-bottom:20px">'+(game.trial?'Essai : rien n\'est enregistré.':'Étudie encore 25 minutes pour gagner 5 vies et rejouer.')+'</p><button class="btn bp" onclick="leaveGame()">'+(game.trial?'Retour au paquet':'Retour aux cartes')+'</button></div>';
 }
 function quitGame(){if(game&&!game.over&&!confirm('Arrêter la partie ? Il faudra étudier 25 minutes pour rejouer.'))return;leaveGame()}
-function leaveGame(){const b=game?game.back:'vs';game=null;showV(b);renderGameBar()}
+function leaveGame(){const b=game?game.back:'vs';game=null;showV(b);if(b==='vs')updBoxes();renderGameBar()}
 
 // Réglage de l'enseignant : vies de départ, pour tous ses paquets
 function readTeacherLives(){return teacherLives}
