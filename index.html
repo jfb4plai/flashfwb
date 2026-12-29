@@ -82,6 +82,12 @@ label{font-size:14px;color:var(--tx2);display:block;margin-bottom:5px}
 .fc.flip{transform:rotateY(180deg)}
 .fcf{position:absolute;inset:0;border:.5px solid var(--bd);border-radius:var(--rr);backface-visibility:hidden;-webkit-backface-visibility:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;text-align:center;gap:5px;overflow:hidden;background:var(--bg)}
 .fcback{transform:rotateY(180deg);background:var(--al);border-color:var(--am)}
+.fc.f3{height:350px}
+.fc.f3 .fcback{justify-content:safe center;overflow-y:auto}
+.fc.f3 .fcx{border-top:1px solid var(--am);width:100%;margin-top:6px;padding-top:8px;display:flex;flex-direction:column;align-items:center;gap:5px}
+.fc.f3 .fcx[hidden]{display:none}
+.fc.f3 .fcx .fcimg{max-height:120px}
+.trade-h{font-size:16px;font-weight:600;color:var(--tx2);margin:16px 0 8px}
 .fclbl{font-size:14px;color:var(--tx3);letter-spacing:.8px;text-transform:uppercase}
 .fctxt{font-size:16px;font-weight:500;line-height:1.4}
 .fchint{font-size:14px;color:var(--tx3);margin-top:2px}
@@ -335,6 +341,10 @@ body.editing .dys-fab{bottom:70px}
       <select id="dshuffle" onchange="toggleLeitnerOpts()"><option value="leitner">Leitner (par boîte)</option><option value="random">Aléatoire</option></select>
     </div>
   </div>
+  <div class="row" id="meta-row" style="margin-bottom:12px;gap:10px">
+    <div class="fld" style="flex:1 1 200px;margin-bottom:0"><label for="dtrade">Métier (facultatif)</label><input type="text" id="dtrade" maxlength="60" list="trade-list" placeholder="ex : Maçonnerie" autocomplete="off"><datalist id="trade-list"></datalist><small class="help">Sert à classer vos paquets sur l'accueil. Les élèves ne le voient pas.</small></div>
+    <div class="fld" style="flex:1 1 200px;margin-bottom:0"><label for="dtarget">Mot cible</label><select id="dtarget"><option value="a">Côté réponse</option><option value="q">Côté question</option></select><small class="help">La face qui porte le mot à deviner. Ce réglage servira aux jeux ; il ne change pas l'étude des cartes.</small></div>
+  </div>
   <div id="leitner-opts" style="display:none;margin-bottom:12px;background:var(--bg2);border:.5px solid var(--bd);border-radius:var(--rm);padding:12px;gap:20px;flex-wrap:wrap">
     <label style="display:flex;align-items:center;gap:6px;font-size:14px;color:var(--tx);cursor:pointer;margin-bottom:0">
       <input type="checkbox" id="dno-skip"> Progression sans saut de boîte
@@ -372,7 +382,7 @@ body.editing .dys-fab{bottom:70px}
   <div id="tab-md" style="display:none">
     <div style="background:var(--bg2);border:.5px solid var(--bd);border-radius:var(--rm);padding:12px;margin-bottom:12px">
       <div style="font-size:14px;font-weight:500;color:var(--tx2);margin-bottom:8px">Format attendu :</div>
-      <div class="code-mono">Q: Question<br>R: Réponse<br>IMAGE: https://url-optionnelle.jpg<br>---</div>
+      <div class="code-mono">Q: Question<br>R: Réponse<br>IMAGE: https://url-optionnelle.jpg<span class="v10"><br>F3: 3e face, facultative (texte ou adresse d'une image)</span><br>---</div>
     </div>
     <div class="fld"><label>Colle ton texte ici :</label><textarea id="md-input" placeholder="Q: Ta question&#10;R: Ta réponse&#10;---"></textarea></div>
     <small class="help">Si une question existe déjà dans le paquet (même texte, majuscules et ponctuation finale ignorées), sa réponse est mise à jour au lieu de créer un doublon : les élèves gardent leur progression sur cette carte. Les autres cartes sont ajoutées. Rien n'est enregistré avant « Sauvegarder ».</small>
@@ -385,6 +395,7 @@ body.editing .dys-fab{bottom:70px}
       <div class="row" style="margin-bottom:10px;gap:10px">
         <div class="fld" style="flex:1 1 140px;margin-bottom:0"><label>Colonne Question</label><select id="csv-col-q"></select></div>
         <div class="fld" style="flex:1 1 140px;margin-bottom:0"><label>Colonne Réponse</label><select id="csv-col-a"></select></div>
+        <div class="fld v10" style="flex:1 1 140px;margin-bottom:0"><label for="csv-col-x">Colonne 3e face</label><select id="csv-col-x"></select><small class="help">Facultatif : un texte, ou l'adresse web d'une image.</small></div>
       </div>
       <div id="csv-preview-wrap" class="csv-preview"></div>
       <button class="btn bp bw" onclick="importCSV()" style="margin-top:10px">Importer les cartes</button>
@@ -559,6 +570,12 @@ let openPanels=new Set(),imgCtx=null,activeRec=null,sAudio=null,toastTimer=null;
 let authMode='login',isStudent=false,sName='',sCodeId='',sCodeStr='',isRecovery=false,progressLost=false;
 let csvParsed=null,activeCodeId=null,activeCodeStr='',hasExpiry=false;
 let hasGaps=true; // faux si la migration v9 (colonnes gap2, gap3) n'est pas faite : délais fixes 1 et 3 jours
+let hasV10=true; // faux si la migration v10 (3e face, mot cible, métier) n'est pas faite : champs masqués, cartes à 2 faces
+// Faces d'une carte : question, réponse, 3e face facultative (x). Noms des champs dans l'app.
+const SIDE={q:{text:'question',img:'qImg',url:'qImgUrl',aud:'qAud'},a:{text:'answer',img:'aImg',url:'aImgUrl',aud:'aAud'},x:{text:'xText',img:'xImg',url:'xImgUrl',aud:null}};
+const hasX=c=>!!((c.xText||'').trim()||c.xImg||c.xImgUrl);
+// Mot cible (face à deviner dans les jeux) et métier du paquet, lus dans l'éditeur
+function readMeta(){return{target:document.getElementById('dtarget').value==='q'?'q':'a',trade:document.getElementById('dtrade').value.replace(/\s+/g,' ').trim().slice(0,60)}}
 // Délais de révision (jours) lus dans l'éditeur : entiers de 1 à 365, la boîte 3 n'est jamais plus courte que la boîte 2
 function readGaps(){
   const n=(id,def)=>{const v=parseInt(document.getElementById(id).value,10);return Number.isFinite(v)?Math.min(365,Math.max(1,v)):def};
@@ -926,7 +943,7 @@ function openStudentDeck(payload,pending){
   if(!deck){toast('Paquet introuvable');return}
   const pm=FlashOffline.currentBoxes(payload.progress,pending);
   const d={id:deck.id,name:deck.name,langQ:deck.lang_q,langA:deck.lang_a,tts:deck.tts,shuffle:deck.shuffle||'leitner',
-    noSkipBox:!!deck.no_skip_box,weightedReview:!!deck.weighted_review,spaced:!!deck.spaced,gap2:deck.gap2||1,gap3:deck.gap3||3,
+    noSkipBox:!!deck.no_skip_box,weightedReview:!!deck.weighted_review,spaced:!!deck.spaced,gap2:deck.gap2||1,gap3:deck.gap3||3,target:deck.target_side||'a',
     cards:(payload.cards||[]).map(c=>mapCard(c,pm[c.id]))};
   isStudent=true;
   document.getElementById('student-bar').style.display='block';
@@ -942,7 +959,7 @@ function mapCard(c,prog){
     aImg:aImg&&aImg.startsWith('data:')?aImg:null,
     qImgUrl:qImg&&!qImg.startsWith('data:')?qImg:null,
     aImgUrl:aImg&&!aImg.startsWith('data:')?aImg:null,
-    qAud:c.q_aud||null,aAud:c.a_aud||null,
+    qAud:c.q_aud||null,aAud:c.a_aud||null,...FlashOffline.readFace3(c.face3),
     box:prog?.box||c.box||1,lastSeen:prog?.lastSeen||c.last_seen||null};
 }
 
@@ -959,21 +976,22 @@ sb.auth.onAuthStateChange(async(event,session)=>{
 
 async function loadDecks(){
   const base='id,name,lang_q,lang_a,tts,shuffle,no_skip_box,weighted_review,created_at';
-  const sel=()=>base+(hasSpaced?',spaced':'')+(hasGaps?',gap2,gap3':'');
+  const sel=()=>base+(hasSpaced?',spaced':'')+(hasGaps?',gap2,gap3':'')+(hasV10?',target_side,trade':'');
   let{data,error}=await sb.from('decks').select(sel()).order('created_at',{ascending:false});
+  if(error&&hasV10&&/target_side|trade/i.test(error.message||'')){hasV10=false;({data,error}=await sb.from('decks').select(sel()).order('created_at',{ascending:false}))}
   if(error&&hasGaps&&/gap[23]/i.test(error.message||'')){hasGaps=false;({data,error}=await sb.from('decks').select(sel()).order('created_at',{ascending:false}))}
   if(error&&hasSpaced&&/spaced/i.test(error.message||'')){hasSpaced=false;({data,error}=await sb.from('decks').select(sel()).order('created_at',{ascending:false}))}
   if(error)throw error;
   const ids=(data||[]).map(d=>d.id);
   let allCards=[];
   if(ids.length){
-    const{data:cd,error:ce}=await sb.from('cards').select('id,deck_id,question,answer,q_img,a_img,q_aud,a_aud,box,last_seen,position').in('deck_id',ids).order('position');
+    const{data:cd,error:ce}=await sb.from('cards').select('id,deck_id,question,answer,q_img,a_img,q_aud,a_aud,box,last_seen,position'+(hasV10?',face3':'')).in('deck_id',ids).order('position');
     if(ce)throw ce;
     allCards=cd||[];
   }
   decks=(data||[]).map(d=>({
     id:d.id,name:d.name,langQ:d.lang_q,langA:d.lang_a,tts:d.tts,shuffle:d.shuffle||'leitner',
-    noSkipBox:!!d.no_skip_box,weightedReview:!!d.weighted_review,spaced:!!d.spaced,gap2:d.gap2||1,gap3:d.gap3||3,
+    noSkipBox:!!d.no_skip_box,weightedReview:!!d.weighted_review,spaced:!!d.spaced,gap2:d.gap2||1,gap3:d.gap3||3,target:d.target_side||'a',trade:d.trade||'',
     createdAt:new Date(d.created_at).getTime(),
     cards:allCards.filter(c=>c.deck_id===d.id).map(c=>mapCard(c,null))
   }));
@@ -983,7 +1001,7 @@ async function loadDecks(){
 async function saveDeckCloud(name,langQ,langA,tts,shuffle,cards,noSkipBox,weightedReview,spaced){
   const id=editId||uid();
   console.log('[SAVE] 1/3 upsert deck...',id.slice(0,8));
-  const{error:de}=await sb.from('decks').upsert({id,user_id:user.id,name,lang_q:langQ,lang_a:langA,tts,shuffle,no_skip_box:!!noSkipBox,weighted_review:!!weightedReview,...(hasSpaced?{spaced:!!spaced}:{}),...(hasGaps?readGaps():{})});
+  const{error:de}=await sb.from('decks').upsert({id,user_id:user.id,name,lang_q:langQ,lang_a:langA,tts,shuffle,no_skip_box:!!noSkipBox,weighted_review:!!weightedReview,...(hasSpaced?{spaced:!!spaced}:{}),...(hasGaps?readGaps():{}),...(hasV10?{target_side:readMeta().target,trade:readMeta().trade||null}:{})});
   if(de){console.error('[SAVE] deck error:',de.message);throw de;}
   console.log('[SAVE] 2/3 deck ok — upsert',cards.length,'cartes...');
   if(editId){
@@ -997,7 +1015,7 @@ async function saveDeckCloud(name,langQ,langA,tts,shuffle,cards,noSkipBox,weight
       id:c.id||uid(),deck_id:id,question:c.question,answer:c.answer,
       q_img:c.qImg||c.qImgUrl||null,a_img:c.aImg||c.aImgUrl||null,
       q_aud:c.qAud||null,a_aud:c.aAud||null,
-      box:c.box||1,last_seen:c.lastSeen||null,position:i
+      box:c.box||1,last_seen:c.lastSeen||null,position:i,...(hasV10?{face3:FlashOffline.writeFace3(c)}:{})
     })));
     if(ce){console.error('[SAVE] cards error:',ce.message);throw ce;}
   }
@@ -1149,7 +1167,7 @@ async function openResults(deckId,deckName){
   html+='</div><div id="res-pane-cartes" style="display:none">';
   html+='<p class="help" style="margin-bottom:10px">Une carte est « difficile » quand au moins la moitié des élèves qui l\'ont travaillée la laissent en boîte « À revoir ». Bon point de départ pour une remédiation en classe.</p>';
   if(hardCards.length){
-    for(const c of hardCards)html+='<div class="hard-card"><b>Q :</b> '+rich(c.question)+'<br><span style="color:#555;font-size:14px">R : '+rich(c.answer)+'</span></div>';
+    for(const c of hardCards)html+='<div class="hard-card"><b>Q :</b> '+rich(c.question)+'<br><span style="color:#555;font-size:14px">R : '+rich(c.answer)+(c.xText?' · '+rich(c.xText):'')+'</span></div>';
   }else html+='<div class="empty"><p>Aucune carte difficile pour le moment.</p></div>';
   html+='</div>';
   document.getElementById('results-content').innerHTML=html;
@@ -1159,11 +1177,15 @@ async function openResults(deckId,deckName){
 function renderDecks(){
   const el=document.getElementById('deck-list');
   if(!decks.length){el.innerHTML='<div class="empty"><div style="font-size:40px">🃏</div><p>Aucun paquet — crée le premier !</p></div>';return}
-  el.innerHTML=decks.map(d=>{
+  const row=d=>{
     const pct=d.cards.length?Math.round(d.cards.filter(c=>c.box===3).length/d.cards.length*100):0;
     const langInfo=d.langQ!==d.langA?d.langQ+' / '+d.langA:d.langQ||'fr-BE';
     return'<div class="di"><div class="di-main" onclick="openStudy(\''+d.id+'\')"><div style="font-size:16px;font-weight:500;margin-bottom:2px">'+esc(d.name)+'</div><div style="font-size:14px;color:var(--tx2)">'+d.cards.length+' cartes · '+pct+'% maîtrisées · '+langInfo+'</div></div><div class="di-btns"><button class="btn bpu" style="padding:6px 8px;font-size:14px" onclick="openCodeModal(\''+d.id+'\',\''+esc(d.name)+'\')">QR / Code</button><button class="btn bt" style="padding:6px 8px;font-size:14px" onclick="openResults(\''+d.id+'\',\''+esc(d.name)+'\')">Résultats</button><button class="btn" style="padding:6px 8px;font-size:14px" onclick="openCreate(\''+d.id+'\')">Modifier</button><button class="btn br" style="padding:6px 8px;font-size:14px" onclick="delDeck(\''+d.id+'\')">Suppr.</button></div></div>';
-  }).join('');
+  };
+  // Classement par métier dès qu'un paquet en a un ; sans métier, la liste reste comme avant
+  const trades=[...new Set(decks.map(d=>d.trade||''))].sort((a,b)=>!a-!b||a.localeCompare(b,'fr'));
+  el.innerHTML=trades.length===1&&!trades[0]?decks.map(row).join('')
+    :trades.map(t=>'<h3 class="trade-h">'+(t?esc(t):'Sans métier')+'</h3>'+decks.filter(d=>(d.trade||'')===t).map(row).join('')).join('');
 }
 
 async function delDeck(id){
@@ -1193,6 +1215,11 @@ function openCreate(id){
   document.getElementById('dgap2').value=d?.gap2||1;
   document.getElementById('dgap3').value=d?.gap3||3;
   document.getElementById('gap-row').style.display=hasGaps?'flex':'none';
+  document.getElementById('dtarget').value=d?.target||'a';
+  document.getElementById('dtrade').value=d?.trade||'';
+  document.getElementById('trade-list').innerHTML=[...new Set(decks.map(x=>x.trade).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr')).map(t=>'<option value="'+esc(t)+'">').join('');
+  document.getElementById('meta-row').style.display=hasV10?'':'none';
+  document.querySelectorAll('#vc .v10').forEach(e=>{e.style.display=hasV10?'':'none'});
   aiPending=false;document.getElementById('ai-note').style.display='none';
   toggleLeitnerOpts();
   editCards=d?d.cards.map(c=>({...c})):[];
@@ -1233,6 +1260,7 @@ function updateSummary(){
   const parts=[mode];
   if(document.getElementById('dshuffle').value==='leitner'&&hasSpaced)parts.push(document.getElementById('dspaced').checked?'révisions espacées':'sans espacement');
   parts.push(lq===la?lq:lq+' → '+la);
+  if(hasV10&&readMeta().trade)parts.unshift(readMeta().trade);
   el.innerHTML='Réglages : '+esc(parts.join(' · '))+'<button type="button" onclick="switchMain(\'reglages\')">modifier</button>';
 }
 function refreshSharePane(){
@@ -1247,12 +1275,12 @@ function openResultsFromEditor(){
 
 // Cartes modifiées pendant l'édition : l'enseignant décide quelles progressions remettre à zéro
 let origSnap={},chgResolve=null;
-function snapCards(list){origSnap={};(list||[]).forEach(c=>{if(c.id)origSnap[c.id]={q:c.question,a:c.answer}})}
+function snapCards(list){origSnap={};(list||[]).forEach(c=>{if(c.id)origSnap[c.id]={q:c.question,a:c.answer,x:c.xText||''}})}
 async function changedWithProgress(cards){
   if(!editId)return[];
   // 'same' = seulement casse, espaces ou ponctuation finale : rien à demander
-  const kind=c=>FlashOffline.changeKind(origSnap[c.id].q,origSnap[c.id].a,c.question,c.answer);
-  const ch=cards.filter(c=>c.id&&origSnap[c.id]&&(origSnap[c.id].q!==c.question||origSnap[c.id].a!==c.answer)&&kind(c)!=='same');
+  const kind=c=>FlashOffline.changeKind(origSnap[c.id].q,origSnap[c.id].a,c.question,c.answer,origSnap[c.id].x,c.xText);
+  const ch=cards.filter(c=>c.id&&origSnap[c.id]&&(origSnap[c.id].q!==c.question||origSnap[c.id].a!==c.answer||origSnap[c.id].x!==(c.xText||''))&&kind(c)!=='same');
   if(!ch.length)return[];
   const{data,error}=await sb.from('student_progress').select('card_id').eq('deck_id',editId).in('card_id',ch.map(c=>c.id));
   if(error||!data||!data.length)return[];
@@ -1264,8 +1292,8 @@ function askReset(items){
   document.getElementById('chg-list').innerHTML=items.map((it,i)=>
     '<label style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:.5px solid var(--bd);font-size:15px;cursor:pointer">'
     +'<input type="checkbox" data-id="'+esc(it.c.id)+'"'+(it.kind==='meaning'?' checked':'')+' style="margin-top:4px;width:20px;height:20px;flex:none">'
-    +'<span><span style="color:var(--tx3);text-decoration:line-through">'+esc(cut(it.old.q))+' → '+esc(cut(it.old.a))+'</span><br>'
-    +esc(cut(it.c.question))+' → '+esc(cut(it.c.answer))
+    +'<span><span style="color:var(--tx3);text-decoration:line-through">'+esc(cut(it.old.q))+' → '+esc(cut(it.old.a))+(it.old.x?' + '+esc(cut(it.old.x)):'')+'</span><br>'
+    +esc(cut(it.c.question))+' → '+esc(cut(it.c.answer))+(it.c.xText?' + '+esc(cut(it.c.xText)):'')
     +'<br><span style="font-size:14px;color:var(--tx2)"><b>'+(it.kind==='meaning'?'Le sens semble changé (case cochée d\'avance)':'Simple correction probable (case décochée)')+'</b> · '+it.n+' réponse'+(it.n>1?'s':'')+' d\'élèves enregistrée'+(it.n>1?'s':'')+'</span></span></label>'
   ).join('');
   document.getElementById('chg-modal').classList.remove('hidden');
@@ -1283,7 +1311,7 @@ async function applyReset(id,ids){
   if(error){toast('Paquet sauvegardé, mais la remise à zéro n\'a pas pu se faire : '+error.message);return true}
   toast('Paquet sauvegardé · progression remise à zéro pour '+ids.length+' carte'+(ids.length>1?'s':''));return true;
 }
-function mkCard(q,a){return{id:uid(),question:q,answer:a,box:1,lastSeen:null,qImg:null,aImg:null,qAud:null,aAud:null,qImgUrl:null,aImgUrl:null}}
+function mkCard(q,a){return{id:uid(),question:q,answer:a,box:1,lastSeen:null,qImg:null,aImg:null,qAud:null,aAud:null,qImgUrl:null,aImgUrl:null,xText:'',xImg:null,xImgUrl:null}}
 const FOLD_AT=8;
 let closedCards=new Set();
 function foldNew(list){if(editCards.length>FOLD_AT)list.forEach(c=>closedCards.add(c.id))}
@@ -1295,7 +1323,7 @@ function csumHtml(c,i){
   const flat=t=>(t||'').replace(new RegExp(FML_RE.source,'g'),'∑').trim();
   const q=flat(c.question)||'(question vide)',a=flat(c.answer)||'(réponse vide)';
   const warn=!(c.question||'').trim()||!(c.answer||'').trim();
-  return'<button type="button" class="csum" id="cs-'+c.id+'" onclick="toggleCard(\''+c.id+'\')" aria-label="Déplier la carte '+(i+1)+'"><span class="cnum">'+(i+1)+'</span><span class="cs-t"><span class="cs-q">'+esc(q)+'</span><span class="cs-a">'+esc(a)+'</span></span>'+(warn?'<span class="cs-w" title="Carte incomplète : elle ne sera pas enregistrée">⚠</span>':'')+(hasMed(c)?'<span class="cs-m" title="Image ou audio">●</span>':'')+'<span class="cs-c">▾</span></button>';
+  return'<button type="button" class="csum" id="cs-'+c.id+'" onclick="toggleCard(\''+c.id+'\')" aria-label="Déplier la carte '+(i+1)+'"><span class="cnum">'+(i+1)+'</span><span class="cs-t"><span class="cs-q">'+esc(q)+'</span><span class="cs-a">'+esc(a)+(flat(c.xText)?' · '+esc(flat(c.xText)):'')+'</span></span>'+(warn?'<span class="cs-w" title="Carte incomplète : elle ne sera pas enregistrée">⚠</span>':'')+(hasMed(c)?'<span class="cs-m" title="Image ou audio">●</span>':'')+'<span class="cs-c">▾</span></button>';
 }
 function toggleCard(id){
   const el=document.getElementById('cw-'+id);if(!el)return;
@@ -1307,7 +1335,7 @@ function toggleCard(id){
 }
 function foldAll(fold){closedCards.clear();if(fold)editCards.forEach(c=>closedCards.add(c.id));redrawCards()}
 function removeCard(i){if(activeRec){toast('Arrête l\'enregistrement d\'abord');return}editCards.splice(i,1);redrawCards()}
-function hasMed(c){return!!(c.qImg||c.aImg||c.qAud||c.aAud||c.qImgUrl||c.aImgUrl)}
+function hasMed(c){return!!(c.qImg||c.aImg||c.qAud||c.aAud||c.qImgUrl||c.aImgUrl||c.xImg||c.xImgUrl)}
 
 function redrawCardsRaw(){
   if(activeRec){toast('Arrête l\'enregistrement d\'abord');return}
@@ -1315,18 +1343,17 @@ function redrawCardsRaw(){
   if(!editCards.length){el.innerHTML='<div class="empty" style="padding:20px"><div style="font-size:28px">🃏</div><p>Aucune carte</p></div>';return}
   el.innerHTML=editCards.map((c,i)=>{
     const hm=hasMed(c);const op=openPanels.has(c.id);
-    return'<div class="cw'+(closedCards.has(c.id)?' collapsed':'')+'" id="cw-'+c.id+'">'+csumHtml(c,i)+'<div class="crow"><div class="cnum">'+(i+1)+'</div><div class="cflds"><input type="text" id="ci-'+c.id+'-q" value="'+esc(c.question)+'" oninput="cardInput('+i+',\'q\',this)" placeholder="Question / Recto"><input type="text" id="ci-'+c.id+'-a" value="'+esc(c.answer)+'" oninput="cardInput('+i+',\'a\',this)" placeholder="Réponse / Verso"><div class="fml-row"><button type="button" class="fml-btn" onclick="openFormula('+i+',\'q\')">∑ Formule dans la question</button><button type="button" class="fml-btn" onclick="openFormula('+i+',\'a\')">∑ Formule dans la réponse</button></div><div class="fml-prev" id="fp-'+c.id+'">'+previewHtml(c)+'</div></div><div class="cright"><button type="button" class="cdel" title="Replier la carte" aria-label="Replier la carte" onclick="toggleCard(\''+c.id+'\')">▴</button><button class="cdel" onclick="removeCard('+i+')">✕</button><button id="mt-'+c.id+'" class="cmtog'+(hm?' hm':'')+'" onclick="toggleMP(\''+c.id+'\')">'+(op?'▴':'▾')+(hm?' ●':'')+'</button></div></div><div id="mp-'+c.id+'" class="cmp'+(op?' open':'')+'">'+mSec(i,'q','Question')+mSec(i,'a','Réponse')+'</div></div>';
+    return'<div class="cw'+(closedCards.has(c.id)?' collapsed':'')+'" id="cw-'+c.id+'">'+csumHtml(c,i)+'<div class="crow"><div class="cnum">'+(i+1)+'</div><div class="cflds"><input type="text" id="ci-'+c.id+'-q" value="'+esc(c.question)+'" oninput="cardInput('+i+',\'q\',this)" placeholder="Question / Recto"><input type="text" id="ci-'+c.id+'-a" value="'+esc(c.answer)+'" oninput="cardInput('+i+',\'a\',this)" placeholder="Réponse / Verso">'+(hasV10?'<input type="text" id="ci-'+c.id+'-x" value="'+esc(c.xText||'')+'" oninput="cardInput('+i+',\'x\',this)" placeholder="3e face, facultative : deuxième réponse" aria-label="3e face, facultative">':'')+'<div class="fml-row"><button type="button" class="fml-btn" onclick="openFormula('+i+',\'q\')">∑ Formule dans la question</button><button type="button" class="fml-btn" onclick="openFormula('+i+',\'a\')">∑ Formule dans la réponse</button></div><div class="fml-prev" id="fp-'+c.id+'">'+previewHtml(c)+'</div></div><div class="cright"><button type="button" class="cdel" title="Replier la carte" aria-label="Replier la carte" onclick="toggleCard(\''+c.id+'\')">▴</button><button class="cdel" onclick="removeCard('+i+')">✕</button><button id="mt-'+c.id+'" class="cmtog'+(hm?' hm':'')+'" onclick="toggleMP(\''+c.id+'\')">'+(op?'▴':'▾')+(hm?' ●':'')+'</button></div></div><div id="mp-'+c.id+'" class="cmp'+(op?' open':'')+'">'+mSec(i,'q','Question')+mSec(i,'a','Réponse')+(hasV10?mSec(i,'x','3e face'):'')+'</div></div>';
   }).join('');
 }
 
 function redrawCards(){redrawCardsRaw();updateSummary()}
 function mSec(i,side,label){
   const c=editCards[i];const id=c.id;
-  const img=side==='q'?c.qImg:c.aImg;const imgUrl=side==='q'?c.qImgUrl:c.aImgUrl;
-  const aud=side==='q'?c.qAud:c.aAud;
+  const k=SIDE[side];const img=c[k.img],imgUrl=c[k.url],aud=k.aud&&c[k.aud];
   const isRec=activeRec&&activeRec.id===id&&activeRec.side===side;
   const displayImg=img||imgUrl;
-  return '<div><div class="mslbl">'+label+'</div><div class="mc">'+(displayImg?'<img src="'+esc(displayImg)+'" class="ithumb" alt=""><button class="ib" onclick="removeImg(\''+id+'\',\''+side+'\')">✕ image</button>':'<button class="ib" onclick="pickImg(\''+id+'\',\''+side+'\')">+ Upload</button><button class="ib" onclick="showUrlInput(\''+id+'\',\''+side+'\')">+ URL</button><button class="ib" onclick="showArasaac(\''+id+'\',\''+side+'\')">🔤 ARASAAC</button>')+(aud?'<audio src="'+aud+'" controls style="height:26px;max-width:150px"></audio><button class="ib" onclick="removeAud(\''+id+'\',\''+side+'\')">✕ son</button>':'<button class="ib'+(isRec?' ibrec pulsing':'')+'" id="rb-'+id+'-'+side+'" onclick="toggleRec(\''+id+'\',\''+side+'\')">'+(isRec?'■ Stop':'🎤 Micro')+'</button><button class="ib" onclick="ttsPrev(\''+id+'\',\''+side+'\')">▶ TTS</button>')+'</div><div id="url-input-'+id+'-'+side+'" style="display:none;margin-top:6px"><div style="display:flex;gap:6px"><input type="text" placeholder="https://..." id="url-val-'+id+'-'+side+'" style="flex:1;font-size:14px;padding:5px 8px"><button class="ib" onclick="applyUrl(\''+id+'\',\''+side+'\')">OK</button></div><div id="url-preview-'+id+'-'+side+'"></div></div><div id="arasaac-panel-'+id+'-'+side+'" style="display:none;margin-top:6px"><div style="display:flex;gap:6px;margin-bottom:6px"><input type="text" placeholder="Recherche ARASAAC..." id="arasaac-q-'+id+'-'+side+'" style="flex:1;font-size:14px;padding:5px 8px" onkeydown="if(event.key===\'Enter\')searchArasaac(\''+id+'\',\''+side+'\')"><select id="arasaac-lang-'+id+'-'+side+'" style="font-size:14px;padding:5px 6px;width:80px"><option value="fr">FR</option><option value="en">EN</option></select><button class="ib" onclick="searchArasaac(\''+id+'\',\''+side+'\')">Chercher</button></div><div id="arasaac-results-'+id+'-'+side+'" style="display:flex;flex-wrap:wrap;gap:6px"></div></div></div>';
+  return '<div><div class="mslbl">'+label+'</div><div class="mc">'+(displayImg?'<img src="'+esc(displayImg)+'" class="ithumb" alt=""><button class="ib" onclick="removeImg(\''+id+'\',\''+side+'\')">✕ image</button>':'<button class="ib" onclick="pickImg(\''+id+'\',\''+side+'\')">+ Upload</button><button class="ib" onclick="showUrlInput(\''+id+'\',\''+side+'\')">+ URL</button><button class="ib" onclick="showArasaac(\''+id+'\',\''+side+'\')">🔤 ARASAAC</button>')+(!k.aud?'<button class="ib" onclick="ttsPrev(\''+id+'\',\''+side+'\')">▶ TTS</button>':aud?'<audio src="'+aud+'" controls style="height:26px;max-width:150px"></audio><button class="ib" onclick="removeAud(\''+id+'\',\''+side+'\')">✕ son</button>':'<button class="ib'+(isRec?' ibrec pulsing':'')+'" id="rb-'+id+'-'+side+'" onclick="toggleRec(\''+id+'\',\''+side+'\')">'+(isRec?'■ Stop':'🎤 Micro')+'</button><button class="ib" onclick="ttsPrev(\''+id+'\',\''+side+'\')">▶ TTS</button>')+'</div><div id="url-input-'+id+'-'+side+'" style="display:none;margin-top:6px"><div style="display:flex;gap:6px"><input type="text" placeholder="https://..." id="url-val-'+id+'-'+side+'" style="flex:1;font-size:14px;padding:5px 8px"><button class="ib" onclick="applyUrl(\''+id+'\',\''+side+'\')">OK</button></div><div id="url-preview-'+id+'-'+side+'"></div></div><div id="arasaac-panel-'+id+'-'+side+'" style="display:none;margin-top:6px"><div style="display:flex;gap:6px;margin-bottom:6px"><input type="text" placeholder="Recherche ARASAAC..." id="arasaac-q-'+id+'-'+side+'" style="flex:1;font-size:14px;padding:5px 8px" onkeydown="if(event.key===\'Enter\')searchArasaac(\''+id+'\',\''+side+'\')"><select id="arasaac-lang-'+id+'-'+side+'" style="font-size:14px;padding:5px 6px;width:80px"><option value="fr">FR</option><option value="en">EN</option></select><button class="ib" onclick="searchArasaac(\''+id+'\',\''+side+'\')">Chercher</button></div><div id="arasaac-results-'+id+'-'+side+'" style="display:flex;flex-wrap:wrap;gap:6px"></div></div></div>';
 }
 
 function toggleMP(id){
@@ -1338,13 +1365,13 @@ function toggleMP(id){
 }
 
 // IMAGE: upload, URL, ARASAAC
+function setImg(c,side,data,url){const k=SIDE[side];c[k.img]=data;c[k.url]=url}
 function pickImg(id,side){imgCtx={id,side};document.getElementById('img-picker').click()}
 async function handleImgPick(evt){
   const file=evt.target.files[0];if(!file)return;evt.target.value='';
   const b64=await compressImg(file);if(!b64)return;
   const i=editCards.findIndex(c=>c.id===imgCtx.id);if(i<0)return;
-  if(imgCtx.side==='q'){editCards[i].qImg=b64;editCards[i].qImgUrl=null}
-  else{editCards[i].aImg=b64;editCards[i].aImgUrl=null}
+  setImg(editCards[i],imgCtx.side,b64,null);
   openPanels.add(imgCtx.id);redrawCards();toast('Image ajoutée');
 }
 function compressImg(file,maxW=640){
@@ -1356,8 +1383,7 @@ function compressImg(file,maxW=640){
 }
 function removeImg(id,side){
   const i=editCards.findIndex(c=>c.id===id);if(i<0)return;
-  if(side==='q'){editCards[i].qImg=null;editCards[i].qImgUrl=null}
-  else{editCards[i].aImg=null;editCards[i].aImgUrl=null}
+  setImg(editCards[i],side,null,null);
   openPanels.add(id);redrawCards();
 }
 function showUrlInput(id,side){
@@ -1370,8 +1396,7 @@ function applyUrl(id,side){
   const i=editCards.findIndex(c=>c.id===id);if(i<0)return;
   const prev=document.getElementById('url-preview-'+id+'-'+side);
   if(prev)prev.innerHTML='<img src="'+esc(val)+'" style="height:44px;border-radius:var(--rm);border:.5px solid var(--bd)" onerror="this.parentNode.innerHTML=\'<span style=font-size:14px;color:#E24B4A>URL inaccessible</span>\'" alt="">';
-  if(side==='q'){editCards[i].qImg=null;editCards[i].qImgUrl=val}
-  else{editCards[i].aImg=null;editCards[i].aImgUrl=val}
+  setImg(editCards[i],side,null,val);
   openPanels.add(id);
   setTimeout(()=>redrawCards(),400);
 }
@@ -1379,7 +1404,7 @@ function showArasaac(id,side){
   const panel=document.getElementById('arasaac-panel-'+id+'-'+side);
   if(panel)panel.style.display=panel.style.display==='none'?'block':'none';
   const i=editCards.findIndex(c=>c.id===id);
-  if(i>=0){const text=side==='q'?editCards[i].question:editCards[i].answer;const inp=document.getElementById('arasaac-q-'+id+'-'+side);if(inp&&text)inp.value=text.split(' ')[0]}
+  if(i>=0){const text=editCards[i][SIDE[side].text]||(side==='x'?editCards[i].answer:'');const inp=document.getElementById('arasaac-q-'+id+'-'+side);if(inp&&text)inp.value=text.split(' ')[0]}
 }
 async function searchArasaac(id,side){
   const q=document.getElementById('arasaac-q-'+id+'-'+side)?.value.trim();
@@ -1401,8 +1426,7 @@ async function searchArasaac(id,side){
 }
 function selectArasaac(id,side,imgUrl,label){
   const i=editCards.findIndex(c=>c.id===id);if(i<0)return;
-  if(side==='q'){editCards[i].qImg=null;editCards[i].qImgUrl=imgUrl}
-  else{editCards[i].aImg=null;editCards[i].aImgUrl=imgUrl}
+  setImg(editCards[i],side,null,imgUrl);
   openPanels.add(id);redrawCards();toast('Pictogramme ajouté : '+label);
 }
 
@@ -1432,7 +1456,7 @@ function removeAud(id,side){const i=editCards.findIndex(c=>c.id===id);if(i<0)ret
 // TTS
 function getVoice(lang){const vs=window.speechSynthesis?.getVoices()||[];return vs.find(v=>v.lang===lang)||vs.find(v=>v.lang.startsWith(lang.split('-')[0]))||null}
 function speakText(text,lang){if(!window.speechSynthesis)return;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(plainNoMath(text));u.lang=lang;const v=getVoice(lang);if(v)u.voice=v;window.speechSynthesis.speak(u)}
-function ttsPrev(id,side){const i=editCards.findIndex(c=>c.id===id);if(i<0)return;const text=side==='q'?editCards[i].question:editCards[i].answer;if(!text.trim()){toast('Saisis d\'abord le texte');return}speakText(text,side==='q'?document.getElementById('dlangQ').value:document.getElementById('dlangA').value)}
+function ttsPrev(id,side){const i=editCards.findIndex(c=>c.id===id);if(i<0)return;const text=editCards[i][SIDE[side].text]||'';if(!text.trim()){toast('Saisis d\'abord le texte');return}speakText(text,side==='q'?document.getElementById('dlangQ').value:document.getElementById('dlangA').value)}
 
 // CSV
 function parseLine(line,sep){const r=[];let cur='',inQ=false;for(const c of line){if(c==='"')inQ=!inQ;else if(c===sep&&!inQ){r.push(cur.trim().replace(/^"|"$/g,''));cur=''}else cur+=c}r.push(cur.trim().replace(/^"|"$/g,''));return r}
@@ -1470,6 +1494,7 @@ function handleCSV(evt){
     const opts=headers.map((h,i)=>'<option value="'+i+'">'+esc(h)+'</option>').join('');
     document.getElementById('csv-col-q').innerHTML=opts;
     document.getElementById('csv-col-a').innerHTML=headers.map((h,i)=>'<option value="'+i+'"'+(i===1?' selected':'')+'>'+esc(h)+'</option>').join('');
+    document.getElementById('csv-col-x').innerHTML='<option value="">Aucune</option>'+headers.map((h,i)=>'<option value="'+i+'"'+(/(3|3e|troisi[eè]me)\s*face|face\s*3/i.test(h)?' selected':'')+'>'+esc(h)+'</option>').join('');
     document.getElementById('csv-preview-wrap').innerHTML='<table><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr>'+csvParsed.rows.slice(0,5).map(r=>'<tr>'+r.map(c=>'<td>'+esc((c||'').substring(0,40))+'</td>').join('')+'</tr>').join('')+'</table>';
     document.getElementById('csv-config').style.display='block';
   };
@@ -1485,7 +1510,11 @@ function mergeImport(list){
     const k=normQ(n.question);const ex=k?byQ.get(k):null;
     if(ex&&!used.has(ex.id)){
       used.add(ex.id);
-      if(ex.answer.trim()===n.answer.trim())same++;
+      const x0=JSON.stringify(FlashOffline.writeFace3(ex));
+      if(n.xText)ex.xText=n.xText;
+      if(n.xImgUrl){ex.xImg=null;ex.xImgUrl=n.xImgUrl}
+      const xChanged=JSON.stringify(FlashOffline.writeFace3(ex))!==x0;
+      if(ex.answer.trim()===n.answer.trim())xChanged?updated++:same++;
       else{ex.answer=n.answer;updated++;if(ex.aAud){ex.aAud=null;audioDropped++}}
       if(n.qImgUrl&&!ex.qImg&&!ex.qImgUrl)ex.qImgUrl=n.qImgUrl;
     }else added.push(n);
@@ -1508,7 +1537,9 @@ function importCSV(){
   const ac=parseInt(document.getElementById('csv-col-a').value);
   if(qc===ac){toast('Choisis deux colonnes différentes');return}
   const rows=csvParsed.rows;
-  const cards=rows.filter(r=>r[qc]&&r[ac]).map(r=>mkCard(r[qc],r[ac]));
+  const xv=hasV10?document.getElementById('csv-col-x').value:'';
+  if(xv!==''&&(+xv===qc||+xv===ac)){toast('Choisis une autre colonne pour la 3e face');return}
+  const cards=rows.filter(r=>r[qc]&&r[ac]).map(r=>({...mkCard(r[qc],r[ac]),...(xv===''?null:FlashOffline.cellFace3(r[+xv]))}));
   if(!cards.length){toast('Aucune donnée valide');return}
   const mr=mergeImport(cards);
   document.getElementById('csv-file').value='';document.getElementById('csv-config').style.display='none';csvParsed=null;
@@ -1518,16 +1549,18 @@ function importCSV(){
 
 // MARKDOWN
 function parseMd(txt){
-  const cards=[];let q=null,r=null,img=null;
+  const cards=[];let q=null,r=null,img=null,x=null;
+  const push=()=>{if(q&&r)cards.push({...mkCard(q,r),qImgUrl:img,...(hasV10&&x?FlashOffline.cellFace3(x):null)})};
   for(const raw of txt.split('\n')){
     const line=raw.trim();
-    if(/^[Qq]\s*:/.test(line)){if(q&&r)cards.push({...mkCard(q,r),qImgUrl:img});q=line.replace(/^[Qq]\s*:\s*/,'');r=null;img=null}
+    if(/^[Qq]\s*:/.test(line)){push();q=line.replace(/^[Qq]\s*:\s*/,'');r=null;img=null;x=null}
     else if(/^[Rr]\s*:/.test(line)){r=line.replace(/^[Rr]\s*:\s*/,'')}
+    else if(/^F3\s*:/i.test(line)){x=line.replace(/^F3\s*:\s*/i,'')}
     else if(/^IMAGE\s*:/i.test(line)){img=line.replace(/^IMAGE\s*:\s*/i,'').trim()}
-    else if(line==='---'||line===''){if(q&&r){cards.push({...mkCard(q,r),qImgUrl:img});q=null;r=null;img=null}}
-    else if(q&&!r){q+=' '+line}else if(r){r+=' '+line}
+    else if(line==='---'||line===''){if(q&&r){push();q=null;r=null;img=null;x=null}}
+    else if(q&&!r){q+=' '+line}else if(x!==null){x+=' '+line}else if(r){r+=' '+line}
   }
-  if(q&&r)cards.push({...mkCard(q,r),qImgUrl:img});
+  push();
   return cards;
 }
 function importMd(){
@@ -1566,11 +1599,12 @@ async function printCards(){
   const d=getDeckData();
   if(!d.cards.length){toast('Ajoute au moins une carte complète (question et réponse)');return}
   const w=window.open('','_blank');if(!w){toast('Autorise l\'ouverture de fenêtres pour imprimer');return}
-  if(d.cards.some(c=>hasMath(c.question)||hasMath(c.answer))){try{await loadKatex()}catch{}}
+  if(d.cards.some(c=>hasMath(c.question)||hasMath(c.answer)||hasMath(c.xText))){try{await loadKatex()}catch{}}
   const cell=(c,side)=>{
     const t=side==='q'?c.question:c.answer;
     const img=side==='q'?(c.qImg||c.qImgUrl):(c.aImg||c.aImgUrl);
-    return'<div class="k">'+(img?'<img src="'+esc(img)+'">':'')+'<div>'+richPrint(t)+'</div></div>';
+    const x=side==='a'&&hasX(c),xi=c.xImg||c.xImgUrl;
+    return'<div class="k'+(x?' k3':'')+'">'+(img?'<img src="'+esc(img)+'">':'')+'<div>'+richPrint(t)+'</div>'+(x?'<div class="x">'+(xi?'<img src="'+esc(xi)+'">':'')+(c.xText?'<div>'+richPrint(c.xText)+'</div>':'')+'</div>':'')+'</div>';
   };
   let pages='';
   for(let i=0;i<d.cards.length;i+=8){
@@ -1582,13 +1616,13 @@ async function printCards(){
     pages+='<section><p class="h">'+esc(d.name)+' — questions (recto)</p><div class="g">'+row('q')+'</div></section>';
     pages+='<section><p class="h">'+esc(d.name)+' — réponses (verso)</p><div class="g">'+row('a')+'</div></section>';
   }
-  w.document.write('<html><head><meta charset="UTF-8"><title>FlashPLAI — '+esc(d.name)+'</title><link rel="stylesheet" href="'+KATEX_BASE+'katex.min.css"><style>@page{size:A4;margin:10mm}body{font-family:Arial,sans-serif;margin:0}section{page-break-after:always}.h{font-size:14px;color:#666;margin:0 0 6px}.g{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(4,60mm);gap:0}.k{border:1px dashed #888;padding:8mm;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:20px;line-height:1.4;overflow:hidden}.k img{max-width:100%;max-height:30mm;margin-bottom:4px}.e{border-style:none}</style></head><body>'+pages+'<script>setTimeout(function(){window.print()},900)<\/script></body></html>');
+  w.document.write('<html><head><meta charset="UTF-8"><title>FlashPLAI — '+esc(d.name)+'</title><link rel="stylesheet" href="'+KATEX_BASE+'katex.min.css"><style>@page{size:A4;margin:10mm}body{font-family:Arial,sans-serif;margin:0}section{page-break-after:always}.h{font-size:14px;color:#666;margin:0 0 6px}.g{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(4,60mm);gap:0}.k{border:1px dashed #888;padding:8mm;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:20px;line-height:1.4;overflow:hidden}.k img{max-width:100%;max-height:30mm;margin-bottom:4px}.k3{padding:4mm;font-size:16px;line-height:1.25}.k3 img{max-height:18mm}.x{border-top:1px solid #888;margin-top:2mm;padding-top:2mm;width:100%}.k3 .x img{max-height:24mm}.e{border-style:none}</style></head><body>'+pages+'<script>setTimeout(function(){window.print()},900)<\/script></body></html>');
   w.document.close();
 }
-function previewHtml(c){return(hasMath(c.question)||hasMath(c.answer))?'<div><b>Aperçu :</b> '+rich(c.question)+'</div><div>'+rich(c.answer)+'</div>':''}
+function previewHtml(c){return(hasMath(c.question)||hasMath(c.answer)||hasMath(c.xText))?'<div><b>Aperçu :</b> '+rich(c.question)+'</div><div>'+rich(c.answer)+'</div>'+(c.xText?'<div>'+rich(c.xText)+'</div>':''):''}
 function cardInput(i,side,el){
   const c=editCards[i];if(!c)return;
-  if(side==='q')c.question=el.value;else c.answer=el.value;
+  c[SIDE[side].text]=el.value;
   const pv=document.getElementById('fp-'+c.id);if(pv)pv.innerHTML=previewHtml(c);
 }
 let fmlCtx=null;
@@ -1629,7 +1663,7 @@ function withTimeout(promise,ms){
   return Promise.race([promise,new Promise((_,rej)=>setTimeout(()=>rej(new Error('Délai dépassé ('+ms/1000+'s) — ouvre DevTools > Console pour voir où ça bloque')),ms))]);
 }
 function updateLocalDeck(id,name,langQ,langA,tts,shuffle,noSkipBox,weightedReview,spaced,cards){
-  const saved={id,name,langQ,langA,tts,shuffle,noSkipBox,weightedReview,spaced,...readGaps(),createdAt:Date.now(),cards:[...cards]};
+  const saved={id,name,langQ,langA,tts,shuffle,noSkipBox,weightedReview,spaced,...readGaps(),...readMeta(),createdAt:Date.now(),cards:[...cards]};
   const idx=decks.findIndex(d=>d.id===id);
   if(idx>=0)decks[idx]=saved;else decks.unshift(saved);
 }
@@ -1739,16 +1773,24 @@ function renderStudy(){
   const aImg=card.aImg||card.aImgUrl?'<img src="'+(card.aImg||card.aImgUrl)+'" class="fcimg" alt="">':'';
   const qAbt=card.qAud?'<button class="fcplay" onclick="event.stopPropagation();playAud(\'q\')">▶ Écouter</button>':'<button class="fcplay" onclick="event.stopPropagation();speakSide(\'q\')">▶ Prononcer</button>';
   const aAbt=card.aAud?'<button class="fcplay" onclick="event.stopPropagation();playAud(\'a\')">▶ Écouter</button>':'<button class="fcplay" onclick="event.stopPropagation();speakSide(\'a\')">▶ Prononcer</button>';
-  document.getElementById('scontent').innerHTML='<div class="fcw" onclick="flipCard()"><div class="fc" id="fc"><div class="fcf"><div class="fclbl">Question</div>'+qImg+'<div class="fctxt">'+rich(card.question)+'</div>'+qAbt+'<div class="fchint">Clique pour voir la réponse</div></div><div class="fcf fcback"><div class="fclbl">Réponse</div>'+aImg+'<div class="fctxt">'+rich(card.answer)+'</div>'+aAbt+'</div></div></div><div id="sbtn" style="text-align:center"><button class="btn bp" onclick="flipCard()" aria-keyshortcuts="Space Enter" style="padding:10px 24px">Voir la réponse</button><div class="kbhint">Clavier : Espace pour voir la réponse</div></div><div id="rbtn" style="display:none"><div style="font-size:14px;color:var(--tx3);text-align:center;margin-bottom:8px">Comment c\'était ?</div><div class="sr"><button class="btn br" aria-keyshortcuts="1" onclick="rate(1)">A revoir<small>Difficile</small></button><button class="btn" aria-keyshortcuts="2" onclick="rate(2)">Presque<small>Hésitation</small></button><button class="btn bt" aria-keyshortcuts="3" onclick="rate(3)">Je sais !<small>Maîtrisé</small></button></div><div class="kbhint">Clavier : 1 = A revoir · 2 = Presque · 3 = Je sais</div></div>';
+  // 3e face : 1 donnée, 2 réponses. La 2e réponse se découvre après la 1re ; la carte se note une seule fois, à la fin.
+  const x=hasX(card),xi=card.xImg||card.xImgUrl;
+  const xHtml=x?'<div class="fcx" id="fcx" hidden aria-live="polite"><div class="fclbl">Réponse 2</div>'+(xi?'<img src="'+esc(xi)+'" class="fcimg" alt="">':'')+(card.xText?'<div class="fctxt">'+rich(card.xText)+'</div><button class="fcplay" onclick="event.stopPropagation();speakSide(\'x\')">▶ Prononcer</button>':'')+'</div>':'';
+  document.getElementById('scontent').innerHTML='<div class="fcw" onclick="flipCard()"><div class="fc'+(x?' f3':'')+'" id="fc"><div class="fcf"><div class="fclbl">Question</div>'+qImg+'<div class="fctxt">'+rich(card.question)+'</div>'+qAbt+'<div class="fchint">Clique pour voir la réponse</div></div><div class="fcf fcback"><div class="fclbl">'+(x?'Réponse 1':'Réponse')+'</div>'+aImg+'<div class="fctxt">'+rich(card.answer)+'</div>'+aAbt+xHtml+'</div></div></div><div id="sbtn" style="text-align:center"><button class="btn bp" id="see-btn" onclick="flipCard()" aria-keyshortcuts="Space Enter" style="padding:10px 24px">Voir la réponse</button><div class="kbhint">Clavier : Espace pour voir la réponse</div></div><div id="rbtn" style="display:none"><div style="font-size:14px;color:var(--tx3);text-align:center;margin-bottom:8px">Comment c\'était ?</div><div class="sr"><button class="btn br" aria-keyshortcuts="1" onclick="rate(1)">A revoir<small>Difficile</small></button><button class="btn" aria-keyshortcuts="2" onclick="rate(2)">Presque<small>Hésitation</small></button><button class="btn bt" aria-keyshortcuts="3" onclick="rate(3)">Je sais !<small>Maîtrisé</small></button></div><div class="kbhint">Clavier : 1 = A revoir · 2 = Presque · 3 = Je sais</div></div>';
 }
 
 function playAud(side){if(sAudio){sAudio.pause();sAudio=null}const src=side==='q'?window._sc?.qAud:window._sc?.aAud;if(!src)return;sAudio=new Audio(src);sAudio.play().catch(()=>{})}
-function speakSide(side){const c=window._sc;if(!c)return;const lang=side==='q'?(studyDeck?.langQ||'fr-BE'):(studyDeck?.langA||'fr-BE');speakText(side==='q'?c.question:c.answer,lang)}
+function speakSide(side){const c=window._sc;if(!c)return;const lang=side==='q'?(studyDeck?.langQ||'fr-BE'):(studyDeck?.langA||'fr-BE');speakText(c[SIDE[side].text]||'',lang)}
 function stopStudyAudio(){if(sAudio){sAudio.pause();sAudio=null}window.speechSynthesis?.cancel()}
 
 function flipCard(){
   const fc=document.getElementById('fc');if(!fc)return;
-  fc.classList.toggle('flip');
+  const fx=document.getElementById('fcx');
+  if(fx&&fx.hidden){
+    // 1er appui : réponse 1 ; 2e appui : réponse 2, puis la note
+    if(!fc.classList.contains('flip')){fc.classList.add('flip');document.getElementById('see-btn').textContent='Voir la 2e réponse';stopStudyAudio();return}
+    fx.hidden=false;fx.scrollIntoView({block:'nearest'});
+  }else fc.classList.toggle('flip');
   document.getElementById('sbtn').style.display='none';document.getElementById('rbtn').style.display='block';
   stopStudyAudio();
 }

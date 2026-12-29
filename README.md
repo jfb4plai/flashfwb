@@ -11,6 +11,8 @@ Application de cartes mémoire pédagogiques pour les enseignants de la Fédéra
 - Comptes enseignants — paquets sauvegardés dans le cloud
 - Création de cartes : saisie manuelle, import Markdown, import CSV, générateur Claude
 - Modification d'un paquet : à l'enregistrement, les cartes déjà travaillées par des élèves sont comparées à leur version précédente (`FlashOffline.changeKind`) ; chiffre différent, mot remplacé ou texte très différent = case pré-cochée « sens changé » ; faute de frappe = décochée ; majuscule, espace ou point final = non listé. L'enseignant valide toujours.
+- Cartes à 3 faces (facultatif, `migration_v10_trois_faces.sql`) : 1 donnée et 2 réponses. La 3e face contient un texte, une image, ou les deux. À l'étude, l'élève découvre la réponse 1, puis la réponse 2, et note la carte une seule fois (une seule boîte de Leitner par carte). Les cartes sans 3e face ne changent pas. Import : colonne « 3e face » (CSV) ou ligne `F3:` (Markdown), texte ou adresse d'image. Impression : 3e face au verso, sous la réponse. Ajouter ou retirer une 3e face garde la progression.
+- Métier du paquet (texte libre facultatif) : classe les paquets sur l'accueil de l'enseignant. Mot cible (côté réponse par défaut, ou côté question) : réglage enregistré pour les futurs jeux, sans effet sur l'étude.
 - Révisions espacées : délais réglables par paquet pour les boîtes « Presque » (gap2, défaut 1 jour) et « Maîtrisé » (gap3, défaut 3 jours), migration v9 ; sans v9, délais fixes 1 et 3 jours et champs masqués.
 - Clavier (étude) : Espace ou Entrée = voir la réponse ; 1, 2, 3 = A revoir, Presque, Je sais. Ignoré dans un champ, sous une fenêtre ouverte ou sur un bouton ; un double appui rapide ne note qu'une carte.
 - Hors ligne (élève) : l'app démarre sans réseau (Supabase et KaTeX hébergés dans `vendor/`, service worker v3) ; à la première entrée en ligne, copie du paquet dans IndexedDB ; réponses mises en file sur l'appareil et envoyées à la reconnexion (la plus récente gagne, délai de grâce de 7 jours après expiration du code, garde contre une remise à zéro de l'enseignant) ; bouton « Préparer pour le hors ligne » (images distantes, formules, taille) ; bandeau d'état ; date de dernière synchronisation dans les résultats. La première entrée avec un code doit se faire en ligne. Tests : `node tests/offline.test.js`
@@ -54,6 +56,7 @@ flashfwb/
 ├── migration_v8_synchro_hors_ligne.sql   Migration v8 : synchronisation hors ligne, délai de grâce, garde de remise à zéro
 ├── offline-core.js, tests/offline.test.js   Logique pure du hors ligne et ses tests
 ├── vendor/   Supabase et KaTeX hébergés (voir vendor/README.md)
+├── migration_v10_trois_faces.sql   Migration v10 : 3e face, mot cible, métier
 ├── migration_v7_progression_paquet.sql   Migration v7 : progression suit la vie du paquet
 ├── migration_v5.sql  Migration v5 : expiration des codes de classe
 ├── migration_v4.sql  Migration v4 : option « espacer les révisions » (colonne decks.spaced)
@@ -98,6 +101,7 @@ Dans Supabase → **SQL Editor → New query**, exécute les scripts dans cet or
 7. `migration_v7_progression_paquet.sql` — progression des élèves : supprime la progression d'une carte quand la carte est supprimée (et nettoie les lignes orphelines) ; crée `flash_reset_card_progress`, appelée quand l'enseignant coche, à l'enregistrement, des cartes dont le sens a changé. Sans v7, l'app fonctionne mais la remise à zéro est refusée (message d'avertissement)
 8. `migration_v8_synchro_hors_ligne.sql` — synchronisation des réponses faites hors ligne (`flash_student_sync`), délai de grâce de 7 jours après expiration du code, date de remise à zéro par carte (`cards.progress_reset_at`). À exécuter AVANT de publier la nouvelle app ; sans v8, l'app retombe sur l'envoi carte par carte (sans délai de grâce ni garde)
 9. `migration_v9_delais_revision.sql` — colonnes `decks.gap2` et `decks.gap3` (délais de révision par paquet) et redéfinition de `flash_student_open` et `flash_student_sync` pour les renvoyer. Facultative : sans elle, l'app garde les délais fixes 1 et 3 jours
+10. `migration_v10_trois_faces.sql` — colonnes `cards.face3`, `decks.target_side` et `decks.trade`, et redéfinition de `flash_student_open` et `flash_student_sync` pour les renvoyer. À exécuter AVANT de publier la nouvelle app. Demande v4, v8 et v9 : s'il en manque une, le script s'arrête sans rien changer. Sans elle, l'app fonctionne comme avant et les nouveaux champs sont masqués
 
 Les scripts v2, v3 et v4 sont relançables sans risque. Sur une base neuve, v2 contient déjà la règle de sécurité de v3 : v3 sert aux bases créées avant ce correctif.
 

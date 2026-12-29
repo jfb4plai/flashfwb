@@ -55,7 +55,7 @@
   // Adresses d'images à télécharger pour le hors ligne (les images intégrées « data: » sont déjà dans la carte).
   function imageUrlsOf(cards){
     const set=new Set();
-    for(const c of cards||[])for(const u of [c.q_img,c.a_img,c.qImgUrl,c.aImgUrl]){
+    for(const c of cards||[])for(const u of [c.q_img,c.a_img,c.face3&&c.face3.img,c.qImgUrl,c.aImgUrl,c.xImgUrl]){
       if(u&&/^https?:\/\//i.test(u))set.add(u);
     }
     return [...set];
@@ -69,7 +69,7 @@
 
   // Une carte contient-elle une formule ($...$) : alors KaTeX doit être disponible hors ligne.
   function hasFormula(cards){
-    return (cards||[]).some(c=>/\$\S(?:[^$\n]*?\S)?\$/.test((c.question||'')+' '+(c.answer||'')));
+    return (cards||[]).some(c=>/\$\S(?:[^$\n]*?\S)?\$/.test([c.question,c.answer,c.xText,c.face3&&c.face3.text].map(t=>t||'').join(' ')));
   }
 
   // Texte du bandeau d'état de la synchronisation (aucune phrase de comportement hors de ces cas).
@@ -111,11 +111,28 @@
     if(d<=2)return 'fix';
     return r>=0.2?'meaning':'fix';
   }
-  function changeKind(oldQ,oldA,newQ,newA){
-    const q=fieldChange(oldQ,newQ),a=fieldChange(oldA,newA);
-    if(q==='same'&&a==='same')return 'same';
-    return (q==='meaning'||a==='meaning')?'meaning':'fix';
+  // 3e face (facultative) : l'ajouter ou la retirer ne change pas la question ni la réponse, donc 'same'.
+  function changeKind(oldQ,oldA,newQ,newA,oldX,newX){
+    const k=[fieldChange(oldQ,newQ),fieldChange(oldA,newA)];
+    if(normText(oldX)&&normText(newX))k.push(fieldChange(oldX,newX));
+    return k.includes('meaning')?'meaning':k.includes('fix')?'fix':'same';
   }
 
-  return{studentKey,outboxKey,newest,currentBoxes,serverNewer,chunk,isNetworkError,imageUrlsOf,fmtSize,hasFormula,badgeText,changeKind};
+  // ===== 3e face (colonne cards.face3, migration v10) : {text,img} ou null pour une carte à 2 faces =====
+  function readFace3(f){
+    const img=(f&&f.img)||null,data=!!img&&img.startsWith('data:');
+    return{xText:(f&&f.text)||'',xImg:data?img:null,xImgUrl:img&&!data?img:null};
+  }
+  function writeFace3(c){
+    const text=(c.xText||'').trim(),img=c.xImg||c.xImgUrl||null;
+    return text||img?{text,img}:null;
+  }
+  // Cellule d'un fichier importé : une adresse web devient l'image de la face, tout le reste est du texte.
+  function cellFace3(v){
+    const t=String(v||'').trim();
+    if(!t)return null;
+    return /^https?:\/\/\S+$/i.test(t)?{xText:'',xImgUrl:t}:{xText:t,xImgUrl:null};
+  }
+
+  return{studentKey,outboxKey,newest,currentBoxes,serverNewer,chunk,isNetworkError,imageUrlsOf,fmtSize,hasFormula,badgeText,changeKind,readFace3,writeFace3,cellFace3};
 });
