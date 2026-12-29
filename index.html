@@ -1947,11 +1947,6 @@ function found(n){game.found+=n;drawLives()}
 function spend(cost){game.lives=FlashGames.loseLife(game,cost).lives;if(!game.trial&&gs){gs=FlashGames.loseLife(gs,cost);saveGameState()}drawLives()}
 function wrong(){spend(1);if(game.lives<=0){endGame('lives');return false}return true}
 function later(fn,ms){const g=game;g.lock=true;setTimeout(()=>{if(game===g&&!g.over){g.lock=false;fn()}},ms||1100)}
-// Seul cas où un jeu change une boîte : trait d'union oublié, la carte retourne dans « A revoir »
-function backToReview(id){
-  const c=!game.trial&&studyCards.find(x=>x.id===id);if(!c)return;
-  c.box=1;c.lastSeen=new Date().toISOString();updateProgress(id,1,c.lastSeen).catch(e=>console.warn('[FlashPLAI] boîte non enregistrée :',e));
-}
 const gimg=u=>u?'<img src="'+esc(u)+'" alt="">':'';
 
 function nextRound(){
@@ -1982,7 +1977,7 @@ function checkWord(){
   if(game.lock)return;const v=document.getElementById('gin');if(!v.value.trim())return;
   if(FlashGames.sameAnswer(v.value,game.q.answer)){
     found(1);
-    if(FlashGames.hyphenMissed(v.value,game.q.answer)){backToReview(game.q.id);gmsg('Oui, mais avec un trait d\'union : '+game.q.answer+'. Carte à revoir.','ok');later(nextRound,2500)}
+    if(FlashGames.hyphenMissed(v.value,game.q.answer)){gmsg('Oui, mais avec un trait d\'union : '+game.q.answer,'ok');later(nextRound,2500)}
     else{gmsg('Oui : '+game.q.answer,'ok');later(nextRound)}
   }
   else if(wrong()){gmsg('Ce n\'est pas ce mot. Essaie encore ou passe.','no');v.select()}
@@ -2025,7 +2020,7 @@ function endGame(why){
   document.getElementById('gbody').innerHTML='<div class="complt" style="display:block"><h2 style="font-size:20px;font-weight:500;margin-bottom:6px">'+t+'</h2><p style="font-size:16px;margin-bottom:6px">'+(game.found?game.found+' mot'+(game.found>1?'s':'')+' retrouvé'+(game.found>1?'s':'')+'.':'Aucun mot retrouvé cette fois.')+'</p><p style="font-size:16px;color:var(--tx2);margin-bottom:20px">'+(game.trial?'Essai : rien n\'est enregistré.':'Étudie encore 25 minutes pour gagner 5 vies et rejouer.')+'</p><button class="btn bp" onclick="leaveGame()">'+(game.trial?'Retour au paquet':'Retour aux cartes')+'</button></div>';
 }
 function quitGame(){if(game&&!game.over&&!confirm('Arrêter la partie ? Il faudra étudier 25 minutes pour rejouer.'))return;leaveGame()}
-function leaveGame(){const b=game?game.back:'vs';game=null;showV(b);if(b==='vs')updBoxes();renderGameBar()}
+function leaveGame(){const b=game?game.back:'vs';game=null;showV(b);renderGameBar()}
 
 // Réglage de l'enseignant : vies de départ, pour tous ses paquets
 function readTeacherLives(){return teacherLives}
