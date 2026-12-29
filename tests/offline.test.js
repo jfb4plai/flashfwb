@@ -136,6 +136,15 @@ t('3e face : une cellule importée est une image si c\'est une adresse, sinon un
   assert.strictEqual(F.cellFace3('  '),null);
 });
 
+t('3e face : une image intégrée au fichier (data:image) devient l\'image, le reste reste du texte',()=>{
+  const d='data:image/jpeg;base64,/9j/4AAQ+w==';
+  assert.deepStrictEqual(F.cellFace3(d),{xText:'',xImgUrl:d});
+  assert.deepStrictEqual(F.readFace3(F.writeFace3(F.cellFace3(d))),{xText:'',xImg:d,xImgUrl:null});
+  for(const mauvais of ['data:text/html;base64,PGI+','data:image/svg+xml;base64,PHN2Zz4=','data:image/png;base64,AA" onerror="x'])
+    assert.deepStrictEqual(F.cellFace3(mauvais),{xText:mauvais,xImgUrl:null});
+  assert.strictEqual(F.changeKind('q','a','q','a','',''),'same');
+});
+
 t('3e face : images et formules prises en compte pour le hors ligne',()=>{
   assert.deepStrictEqual(F.imageUrlsOf([{q_img:null,face3:{img:'https://x.be/a.png'}},{face3:null},{xImgUrl:'https://x.be/b.png'}]),['https://x.be/a.png','https://x.be/b.png']);
   assert.strictEqual(F.hasFormula([{question:'a',answer:'b',face3:{text:'$x^2$'}}]),true);
