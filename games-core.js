@@ -59,6 +59,28 @@
     const given=target==='q'?a:q,word=target==='q'?q:a;
     return{id:c.id,given,answers:[word,x].filter(f=>f.text||f.img)};
   }
+  // ===== Face présentée en premier (réglage du paquet) =====
+  // first : 'q' question, 'a' réponse, 'x' 3e face seule, 'qx' la donnée et la 3e face ensemble.
+  // Une carte sans 3e face reste présentée comme avant avec 'x' et 'qx'. Renvoie les côtés visibles d'abord, puis à découvrir.
+  function faces(c,target,first){
+    const x=!!((c.xText||'').trim()||c.xImg||c.xImgUrl),word=target==='q'?'q':'a',other=word==='q'?'a':'q';
+    if(first==='a')return{front:['a'],back:x?['q','x']:['q']};
+    if(x&&first==='x')return{front:['x'],back:[word,other]};
+    if(x&&first==='qx')return{front:[other,'x'],back:[word]};
+    return{front:['q'],back:x?['a','x']:['a']};
+  }
+  // Mêmes cartes pour les jeux et les mots à écrire : la donnée devient la 3e face, ou la donnée et la 3e face.
+  // Le mot cible reste toujours à trouver : 'q' et 'a' ne changent donc rien ici. Les cartes d'origine ne sont pas modifiées.
+  function orient(cards,target,first){
+    if(first!=='x'&&first!=='qx')return cards;
+    const g=target==='q'?{t:'answer',i:'aImg',u:'aImgUrl'}:{t:'question',i:'qImg',u:'qImgUrl'};
+    return cards.map(c=>{
+      if(!((c.xText||'').trim()||c.xImg||c.xImgUrl))return c;
+      if(first==='x')return{...c,[g.t]:c.xText||'',[g.i]:c.xImg||null,[g.u]:c.xImgUrl||null,xText:c[g.t]||'',xImg:c[g.i]||null,xImgUrl:c[g.u]||null};
+      const xi=c.xImg||c.xImgUrl;
+      return{...c,[g.t]:[c[g.t],c.xText].map(t=>(t||'').trim()).filter(Boolean).join(' · '),[g.i]:xi?c.xImg||null:c[g.i]||null,[g.u]:xi?c.xImgUrl||null:c[g.u]||null,xText:'',xImg:null,xImgUrl:null};
+    });
+  }
   // Une réponse que l'on peut écrire ou recomposer : un mot ou un terme court, sans formule
   function writable(t){return !!t&&!FORMULA.test(t)&&t.length<=40&&t.split(/\s+/).length<=5&&/\p{L}{2}/u.test(t)}
   // Questions des jeux où l'on produit le mot : une par réponse, avec les indices dans l'ordre
@@ -140,5 +162,5 @@
 
   function clock(ms){const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 
-  return{RULES,newState,cleanState,addStudy,startGame,loseLife,livesText,minutesLeft,norm,sameAnswer,hyphenMissed,mask,firstLetter,shuffle,toItem,writable,questions,pieces,lettersOk,pairRound,available,draw,clock,seenMs,toCheck,matchAnswer};
+  return{RULES,newState,cleanState,addStudy,startGame,loseLife,livesText,minutesLeft,norm,sameAnswer,hyphenMissed,mask,firstLetter,shuffle,toItem,writable,questions,pieces,lettersOk,pairRound,available,draw,clock,seenMs,toCheck,matchAnswer,faces,orient};
 });

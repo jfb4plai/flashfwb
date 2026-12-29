@@ -84,10 +84,11 @@ label{font-size:14px;color:var(--tx2);display:block;margin-bottom:5px}
 .fcf{position:absolute;inset:0;border:.5px solid var(--bd);border-radius:var(--rr);backface-visibility:hidden;-webkit-backface-visibility:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;text-align:center;gap:5px;overflow:hidden;background:var(--bg)}
 .fcback{transform:rotateY(180deg);background:var(--al);border-color:var(--am)}
 .fc.f3{height:385px}
-.fc.f3 .fcback{justify-content:safe center;overflow-y:auto}
+.fc.f3 .fcf{justify-content:safe center;overflow-y:auto}
 .fc.f3 .fcx{border-top:1px solid var(--am);width:100%;margin-top:6px;padding-top:8px;display:flex;flex-direction:column;align-items:center;gap:5px}
 .fc.f3 .fcx[hidden]{display:none}
-.fc.f3 .fcx .fcimg{max-height:230px}
+.fc.f3 .fcimg.big{max-height:230px;flex-shrink:0}
+.fc.f3 .fctxt~.fcimg.big{max-height:170px}
 .game-bar{display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--pul);border:.5px solid #AFA9EC;color:#3C3489;border-radius:var(--rm);padding:8px 12px;margin-bottom:12px;font-size:16px}
 .gtop{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;font-size:16px}
 #gclock{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
@@ -367,7 +368,8 @@ body.editing .dys-fab{bottom:70px}
   </div>
   <div class="row" id="meta-row" style="margin-bottom:12px;gap:10px">
     <div class="fld" style="flex:1 1 200px;margin-bottom:0"><label for="dtrade">Métier (facultatif)</label><input type="text" id="dtrade" maxlength="60" list="trade-list" placeholder="ex : Maçonnerie" autocomplete="off"><datalist id="trade-list"></datalist><small class="help">Sert à classer vos paquets sur l'accueil. Les élèves ne le voient pas.</small></div>
-    <div class="fld" style="flex:1 1 200px;margin-bottom:0"><label for="dtarget">Mot cible</label><select id="dtarget"><option value="a">Côté réponse</option><option value="q">Côté question</option></select><small class="help">La face qui porte le mot à deviner dans les jeux. L'étude des cartes ne change pas.</small></div>
+    <div class="fld" style="flex:1 1 200px;margin-bottom:0"><label for="dtarget">Mot cible</label><select id="dtarget"><option value="a">Côté réponse</option><option value="q">Côté question</option></select><small class="help">La face qui porte le mot à deviner dans les jeux et à écrire en fin de paquet.</small></div>
+    <div class="fld v14" style="flex:1 1 100%;margin-bottom:0"><label for="dfirst">Ce que l'élève voit d'abord</label><select id="dfirst"><option value="q">La question</option><option value="x">La 3e face seule (image)</option><option value="qx">La question et la 3e face</option><option value="a">La réponse</option></select><small class="help">Vaut pour toutes les cartes du paquet. Les cartes sans 3e face ne changent pas si vous choisissez la 3e face. Dans les jeux, le mot cible reste toujours à deviner. Changer ce réglage ne touche ni aux cartes ni à la progression.</small></div>
   </div>
   <div class="shb" id="check-row">
     <label style="display:flex;align-items:center;gap:8px;font-size:16px;cursor:pointer"><input type="checkbox" id="dcheck" checked> Faire écrire les mots à la fin du paquet</label>
@@ -621,13 +623,15 @@ let authMode='login',isStudent=false,sName='',sCodeId='',sCodeStr='',isRecovery=
 let csvParsed=null,activeCodeId=null,activeCodeStr='',hasExpiry=false;
 let hasGaps=true; // faux si la migration v9 (colonnes gap2, gap3) n'est pas faite : délais fixes 1 et 3 jours
 let hasV10=true; // faux si la migration v10 (3e face, mot cible, métier) n'est pas faite : champs masqués, cartes à 2 faces
+let hasV14=true; // faux si la migration v14 (face présentée en premier) n'est pas faite : réglage masqué
 let hasV13=true,codesOnly=false; // codes élèves seulement (migration v13), pour le code de classe affiché
 let hasV12=true; // faux si la migration v12 (écrire les mots en fin de paquet) n'est pas faite : ni réglage, ni obligation
 // Faces d'une carte : question, réponse, 3e face facultative (x). Noms des champs dans l'app.
 const SIDE={q:{text:'question',img:'qImg',url:'qImgUrl',aud:'qAud'},a:{text:'answer',img:'aImg',url:'aImgUrl',aud:'aAud'},x:{text:'xText',img:'xImg',url:'xImgUrl',aud:null}};
+const FIRSTS=['q','x','qx','a'],okFirst=v=>FIRSTS.includes(v)?v:'q';
 const hasX=c=>!!((c.xText||'').trim()||c.xImg||c.xImgUrl);
 // Mot cible (face à deviner dans les jeux) et métier du paquet, lus dans l'éditeur
-function readMeta(){return{target:document.getElementById('dtarget').value==='q'?'q':'a',trade:document.getElementById('dtrade').value.replace(/\s+/g,' ').trim().slice(0,60),typeCheck:document.getElementById('dcheck').checked}}
+function readMeta(){return{target:document.getElementById('dtarget').value==='q'?'q':'a',trade:document.getElementById('dtrade').value.replace(/\s+/g,' ').trim().slice(0,60),typeCheck:document.getElementById('dcheck').checked,first:okFirst(document.getElementById('dfirst').value)}}
 // Délais de révision (jours) lus dans l'éditeur : entiers de 1 à 365, la boîte 3 n'est jamais plus courte que la boîte 2
 function readGaps(){
   const n=(id,def)=>{const v=parseInt(document.getElementById(id).value,10);return Number.isFinite(v)?Math.min(365,Math.max(1,v)):def};
@@ -998,7 +1002,7 @@ function openStudentDeck(payload,pending){
   if(!deck){toast('Paquet introuvable');return}
   const pm=FlashOffline.currentBoxes(payload.progress,pending);
   const d={id:deck.id,name:deck.name,langQ:deck.lang_q,langA:deck.lang_a,tts:deck.tts,shuffle:deck.shuffle||'leitner',
-    noSkipBox:!!deck.no_skip_box,weightedReview:!!deck.weighted_review,spaced:!!deck.spaced,gap2:deck.gap2||1,gap3:deck.gap3||3,target:deck.target_side||'a',lives:deck.game_lives||3,typeCheck:deck.type_check===true,
+    noSkipBox:!!deck.no_skip_box,weightedReview:!!deck.weighted_review,spaced:!!deck.spaced,gap2:deck.gap2||1,gap3:deck.gap3||3,target:deck.target_side||'a',lives:deck.game_lives||3,typeCheck:deck.type_check===true,first:okFirst(deck.first_side),
     cards:(payload.cards||[]).map(c=>mapCard(c,pm[c.id]))};
   isStudent=true;
   document.getElementById('student-bar').style.display='block';
@@ -1031,8 +1035,9 @@ sb.auth.onAuthStateChange(async(event,session)=>{
 
 async function loadDecks(){
   const base='id,name,lang_q,lang_a,tts,shuffle,no_skip_box,weighted_review,created_at';
-  const sel=()=>base+(hasSpaced?',spaced':'')+(hasGaps?',gap2,gap3':'')+(hasV10?',target_side,trade':'')+(hasV12?',type_check':'');
+  const sel=()=>base+(hasSpaced?',spaced':'')+(hasGaps?',gap2,gap3':'')+(hasV10?',target_side,trade':'')+(hasV12?',type_check':'')+(hasV14?',first_side':'');
   let{data,error}=await sb.from('decks').select(sel()).order('created_at',{ascending:false});
+  if(error&&hasV14&&/first_side/i.test(error.message||'')){hasV14=false;({data,error}=await sb.from('decks').select(sel()).order('created_at',{ascending:false}))}
   if(error&&hasV12&&/type_check/i.test(error.message||'')){hasV12=false;({data,error}=await sb.from('decks').select(sel()).order('created_at',{ascending:false}))}
   if(error&&hasV10&&/target_side|trade/i.test(error.message||'')){hasV10=false;({data,error}=await sb.from('decks').select(sel()).order('created_at',{ascending:false}))}
   if(error&&hasGaps&&/gap[23]/i.test(error.message||'')){hasGaps=false;({data,error}=await sb.from('decks').select(sel()).order('created_at',{ascending:false}))}
@@ -1047,7 +1052,7 @@ async function loadDecks(){
   }
   decks=(data||[]).map(d=>({
     id:d.id,name:d.name,langQ:d.lang_q,langA:d.lang_a,tts:d.tts,shuffle:d.shuffle||'leitner',
-    noSkipBox:!!d.no_skip_box,weightedReview:!!d.weighted_review,spaced:!!d.spaced,gap2:d.gap2||1,gap3:d.gap3||3,target:d.target_side||'a',trade:d.trade||'',typeCheck:d.type_check!==false,
+    noSkipBox:!!d.no_skip_box,weightedReview:!!d.weighted_review,spaced:!!d.spaced,gap2:d.gap2||1,gap3:d.gap3||3,target:d.target_side||'a',trade:d.trade||'',typeCheck:d.type_check!==false,first:okFirst(d.first_side),
     createdAt:new Date(d.created_at).getTime(),
     cards:allCards.filter(c=>c.deck_id===d.id).map(c=>mapCard(c,null))
   }));
@@ -1058,7 +1063,7 @@ async function loadDecks(){
 async function saveDeckCloud(name,langQ,langA,tts,shuffle,cards,noSkipBox,weightedReview,spaced){
   const id=editId||uid();
   console.log('[SAVE] 1/3 upsert deck...',id.slice(0,8));
-  const{error:de}=await sb.from('decks').upsert({id,user_id:user.id,name,lang_q:langQ,lang_a:langA,tts,shuffle,no_skip_box:!!noSkipBox,weighted_review:!!weightedReview,...(hasSpaced?{spaced:!!spaced}:{}),...(hasGaps?readGaps():{}),...(hasV10?{target_side:readMeta().target,trade:readMeta().trade||null}:{}),...(hasV12?{type_check:readMeta().typeCheck}:{})});
+  const{error:de}=await sb.from('decks').upsert({id,user_id:user.id,name,lang_q:langQ,lang_a:langA,tts,shuffle,no_skip_box:!!noSkipBox,weighted_review:!!weightedReview,...(hasSpaced?{spaced:!!spaced}:{}),...(hasGaps?readGaps():{}),...(hasV10?{target_side:readMeta().target,trade:readMeta().trade||null}:{}),...(hasV12?{type_check:readMeta().typeCheck}:{}),...(hasV14?{first_side:readMeta().first}:{})});
   if(de){console.error('[SAVE] deck error:',de.message);throw de;}
   console.log('[SAVE] 2/3 deck ok — upsert',cards.length,'cartes...');
   if(editId){
@@ -1288,6 +1293,7 @@ function openCreate(id){
   document.getElementById('dtarget').value=d?.target||'a';
   document.getElementById('dtrade').value=d?.trade||'';
   document.getElementById('dcheck').checked=d?.typeCheck!==false;
+  document.getElementById('dfirst').value=okFirst(d?.first);document.querySelector('#meta-row .v14').style.display=hasV14?'':'none';
   document.getElementById('check-row').style.display=hasV12?'':'none';
   document.getElementById('trade-list').innerHTML=[...new Set(decks.map(x=>x.trade).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr')).map(t=>'<option value="'+esc(t)+'">').join('');
   document.getElementById('meta-row').style.display=hasV10?'':'none';
@@ -1672,11 +1678,11 @@ async function printCards(){
   if(!d.cards.length){toast('Ajoute au moins une carte complète (question et réponse)');return}
   const w=window.open('','_blank');if(!w){toast('Autorise l\'ouverture de fenêtres pour imprimer');return}
   if(d.cards.some(c=>hasMath(c.question)||hasMath(c.answer)||hasMath(c.xText))){try{await loadKatex()}catch{}}
+  const meta=readMeta();
   const cell=(c,side)=>{
-    const t=side==='q'?c.question:c.answer;
-    const img=side==='q'?(c.qImg||c.qImgUrl):(c.aImg||c.aImgUrl);
-    const x=side==='a'&&hasX(c),xi=c.xImg||c.xImgUrl;
-    return'<div class="k'+(x?' k3':'')+'">'+(img?'<img src="'+esc(img)+'">':'')+'<div>'+richPrint(t)+'</div>'+(x?'<div class="x">'+(xi?'<img src="'+esc(xi)+'">':'')+(c.xText?'<div>'+richPrint(c.xText)+'</div>':'')+'</div>':'')+'</div>';
+    const l=FlashGames.faces(c,meta.target,hasV14?meta.first:'q')[side==='q'?'front':'back'];
+    const one=sd=>{const k=SIDE[sd],im=c[k.img]||c[k.url],t=c[k.text]||'';return(im?'<img src="'+esc(im)+'">':'')+(t.trim()?'<div>'+richPrint(t)+'</div>':'')};
+    return'<div class="k'+(l[1]?' k3':'')+'">'+one(l[0])+(l[1]?'<div class="x">'+one(l[1])+'</div>':'')+'</div>';
   };
   let pages='';
   for(let i=0;i<d.cards.length;i+=8){
@@ -1841,14 +1847,15 @@ function renderStudy(){
   document.getElementById('pf').style.width=Math.round(studyIdx/studyQueue.length*100)+'%';
   document.getElementById('spg').textContent=(studyIdx+1)+' / '+studyQueue.length;
   const card=studyCards[studyQueue[studyIdx]];window._sc=card;
-  const qImg=card.qImg||card.qImgUrl?'<img src="'+(card.qImg||card.qImgUrl)+'" class="fcimg" alt="">':'';
-  const aImg=card.aImg||card.aImgUrl?'<img src="'+(card.aImg||card.aImgUrl)+'" class="fcimg" alt="">':'';
-  const qAbt=card.qAud?'<button class="fcplay" onclick="event.stopPropagation();playAud(\'q\')">▶ Écouter</button>':'<button class="fcplay" onclick="event.stopPropagation();speakSide(\'q\')">▶ Prononcer</button>';
-  const aAbt=card.aAud?'<button class="fcplay" onclick="event.stopPropagation();playAud(\'a\')">▶ Écouter</button>':'<button class="fcplay" onclick="event.stopPropagation();speakSide(\'a\')">▶ Prononcer</button>';
-  // 3e face : 1 donnée, 2 réponses. La 2e réponse se découvre après la 1re ; la carte se note une seule fois, à la fin.
-  const x=hasX(card),xi=card.xImg||card.xImgUrl;
-  const xHtml=x?'<div class="fcx" id="fcx" hidden aria-live="polite"><div class="fclbl">Réponse 2</div>'+(xi?'<img src="'+esc(xi)+'" class="fcimg" alt="">':'')+(card.xText?'<div class="fctxt">'+rich(card.xText)+'</div><button class="fcplay" onclick="event.stopPropagation();speakSide(\'x\')">▶ Prononcer</button>':'')+'</div>':'';
-  document.getElementById('scontent').innerHTML='<div class="fcw" onclick="flipCard()"><div class="fc'+(x?' f3':'')+'" id="fc"><div class="fcf"><div class="fclbl">Question</div>'+qImg+'<div class="fctxt">'+rich(card.question)+'</div>'+qAbt+'<div class="fchint">Clique pour voir la réponse</div></div><div class="fcf fcback"><div class="fclbl">'+(x?'Réponse 1':'Réponse')+'</div>'+aImg+'<div class="fctxt">'+rich(card.answer)+'</div>'+aAbt+xHtml+'</div></div></div><div id="sbtn" style="text-align:center"><button class="btn bp" id="see-btn" onclick="flipCard()" aria-keyshortcuts="Space Enter" style="padding:10px 24px">Voir la réponse</button><div class="kbhint">Clavier : Espace pour voir la réponse</div></div><div id="rbtn" style="display:none"><div style="font-size:14px;color:var(--tx3);text-align:center;margin-bottom:8px">Comment c\'était ?</div><div class="sr"><button class="btn br" aria-keyshortcuts="1" onclick="rate(1)">A revoir<small>Difficile</small></button><button class="btn" aria-keyshortcuts="2" onclick="rate(2)">Presque<small>Hésitation</small></button><button class="btn bt" aria-keyshortcuts="3" onclick="rate(3)">Je sais !<small>Maîtrisé</small></button></div><div class="kbhint">Clavier : 1 = A revoir · 2 = Presque · 3 = Je sais</div></div>';
+  // Une seule donnée visible (ou deux), puis 1 ou 2 réponses. La 2e se découvre après la 1re ; la carte se note une seule fois, à la fin.
+  const f=FlashGames.faces(card,studyDeck?.target,studyDeck?.first),x=hasX(card);
+  const face=(sd,front)=>{
+    const k=SIDE[sd],im=card[k.img]||card[k.url],tx=card[k.text]||'',au=k.aud&&card[k.aud];
+    return(im?'<img src="'+esc(im)+'" class="fcimg'+(sd==='x'?' big':'')+'" alt="'+(front&&!tx.trim()?'Image à reconnaître':'')+'">':'')+(tx.trim()?'<div class="fctxt">'+rich(tx)+'</div>':'')
+      +(au?'<button class="fcplay" onclick="event.stopPropagation();playAud(\''+sd+'\')">▶ Écouter</button>':tx.trim()?'<button class="fcplay" onclick="event.stopPropagation();speakSide(\''+sd+'\')">▶ Prononcer</button>':'');
+  };
+  const xHtml=f.back[1]?'<div class="fcx" id="fcx" hidden aria-live="polite"><div class="fclbl">Réponse 2</div>'+face(f.back[1])+'</div>':'';
+  document.getElementById('scontent').innerHTML='<div class="fcw" onclick="flipCard()"><div class="fc'+(x?' f3':'')+'" id="fc"><div class="fcf"><div class="fclbl">Question</div>'+f.front.map(sd=>face(sd,true)).join('')+'<div class="fchint">Clique pour voir la réponse</div></div><div class="fcf fcback"><div class="fclbl">'+(f.back[1]?'Réponse 1':'Réponse')+'</div>'+face(f.back[0])+xHtml+'</div></div></div><div id="sbtn" style="text-align:center"><button class="btn bp" id="see-btn" onclick="flipCard()" aria-keyshortcuts="Space Enter" style="padding:10px 24px">Voir la réponse</button><div class="kbhint">Clavier : Espace pour voir la réponse</div></div><div id="rbtn" style="display:none"><div style="font-size:14px;color:var(--tx3);text-align:center;margin-bottom:8px">Comment c\'était ?</div><div class="sr"><button class="btn br" aria-keyshortcuts="1" onclick="rate(1)">A revoir<small>Difficile</small></button><button class="btn" aria-keyshortcuts="2" onclick="rate(2)">Presque<small>Hésitation</small></button><button class="btn bt" aria-keyshortcuts="3" onclick="rate(3)">Je sais !<small>Maîtrisé</small></button></div><div class="kbhint">Clavier : 1 = A revoir · 2 = Presque · 3 = Je sais</div></div>';
 }
 
 function playAud(side){if(sAudio){sAudio.pause();sAudio=null}const src=side==='q'?window._sc?.qAud:window._sc?.aAud;if(!src)return;sAudio=new Audio(src);sAudio.play().catch(()=>{})}
@@ -1908,7 +1915,7 @@ function readChecked(){try{return JSON.parse(localStorage.getItem(CHECK_KEY)||'{
 function saveChecked(c){try{const d=readChecked();d[c.id]=FlashGames.seenMs(c);localStorage.setItem(CHECK_KEY,JSON.stringify(d))}catch{}}
 function startCheck(){
   if(!isStudent||!studyDeck?.typeCheck)return false;
-  const list=FlashGames.toCheck(studyCards,studyDeck.target,{...readChecked(),...(chk&&chk.deck===studyDeck.id?chk.ok:{})});
+  const list=FlashGames.toCheck(gameCards(),studyDeck.target,{...readChecked(),...(chk&&chk.deck===studyDeck.id?chk.ok:{})});
   if(!list.length)return false;
   chk={deck:studyDeck.id,ok:chk&&chk.deck===studyDeck.id?chk.ok:{},list:FlashGames.shuffle(list),i:0,left:null,wait:false};
   document.getElementById('cview').style.display='none';drawCheck();return true;
@@ -1969,11 +1976,13 @@ let gs=null,game=null,lastTick=0,unsaved=0,hasV11=true,teacherLives=3;
 function readGame(){try{return JSON.parse(localStorage.getItem(GAME_KEY)||'null')}catch{return null}}
 function saveGameState(){unsaved=0;if(!gs||!isStudent||!studyDeck)return;try{localStorage.setItem(GAME_KEY,JSON.stringify(gs))}catch{}}
 function loadGameState(){gs=isStudent&&studyDeck?FlashGames.cleanState(readGame(),studyDeck.lives||FlashGames.RULES.startLives):null;if(gs)saveGameState()}
+// Cartes du paquet étudié, avec la donnée choisie par l'enseignant
+function gameCards(){return FlashGames.orient(studyCards,studyDeck.target,studyDeck.first)}
 const livesTxt=FlashGames.livesText;
 // Bandeau au-dessus des cartes : la partie est proposée, jamais imposée
 function renderGameBar(){
   const el=document.getElementById('game-bar');if(!el)return;
-  if(!gs||!isStudent||!FlashGames.available(studyCards,studyDeck.target).length){el.style.display='none';el.dataset.k='';return}
+  if(!gs||!isStudent||!FlashGames.available(gameCards(),studyDeck.target).length){el.style.display='none';el.dataset.k='';return}
   const m=FlashGames.minutesLeft(gs),k=gs.ready+'|'+m+'|'+gs.lives;
   el.style.display='flex';if(el.dataset.k===k)return;el.dataset.k=k;
   el.innerHTML=gs.ready?'<span><b>Pause jeu disponible</b> · '+livesTxt(gs.lives)+'</span><button class="btn bpu" onclick="openGame()">Jouer 3 minutes</button>'
@@ -1996,13 +2005,13 @@ window.addEventListener('pagehide',()=>{if(unsaved)saveGameState()});
 
 function openGame(){
   if(!gs||!gs.ready||gs.lives<=0)return;
-  const kind=FlashGames.draw(studyCards,studyDeck.target);if(!kind)return;
+  const kind=FlashGames.draw(gameCards(),studyDeck.target);if(!kind)return;
   gs=FlashGames.startGame(gs);saveGameState();
-  startGameView(kind,studyCards,studyDeck.target,gs.lives,false,'vs');
+  startGameView(kind,gameCards(),studyDeck.target,gs.lives,false,'vs');
 }
 // Essai par l'enseignant depuis l'éditeur : rien n'est enregistré
 function tryGame(kind){
-  const cards=getDeckData().cards,target=readMeta().target;
+  const target=readMeta().target,cards=FlashGames.orient(getDeckData().cards,target,readMeta().first);
   if(!FlashGames.available(cards,target).includes(kind)){toast('Ce jeu demande plus de cartes, ou des mots plus courts côté mot cible');return}
   startGameView(kind,cards,target,readTeacherLives(),true,'vc');
 }
