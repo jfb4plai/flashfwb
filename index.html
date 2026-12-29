@@ -1892,7 +1892,7 @@ let gs=null,game=null,lastTick=0,unsaved=0,hasV11=true,teacherLives=3;
 function readGames(){try{return JSON.parse(localStorage.getItem(GAME_KEY)||'{}')||{}}catch{return{}}}
 function saveGameState(){unsaved=0;if(!gs||!isStudent||!studyDeck)return;try{const all=readGames();all[studyDeck.id]=gs;localStorage.setItem(GAME_KEY,JSON.stringify(all))}catch{}}
 function loadGameState(){gs=isStudent&&studyDeck?FlashGames.cleanState(readGames()[studyDeck.id],studyDeck.lives||FlashGames.RULES.startLives):null;if(gs)saveGameState()}
-const livesTxt=n=>n+' vie'+(n>1?'s':'');
+const livesTxt=FlashGames.livesText;
 // Bandeau au-dessus des cartes : la partie est proposée, jamais imposée
 function renderGameBar(){
   const el=document.getElementById('game-bar');if(!el)return;
@@ -1918,7 +1918,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 window.addEventListener('pagehide',()=>{if(unsaved)saveGameState()});
 
 function openGame(){
-  if(!gs||!gs.ready||gs.lives<1)return;
+  if(!gs||!gs.ready||gs.lives<=0)return;
   const kind=FlashGames.draw(studyCards,studyDeck.target);if(!kind)return;
   gs=FlashGames.startGame(gs);saveGameState();
   startGameView(kind,studyCards,studyDeck.target,gs.lives,false,'vs');
@@ -1943,11 +1943,9 @@ function toggleClock(){try{localStorage.setItem(CLOCK_KEY,clockHidden()?'1':'0')
 function drawClock(){document.getElementById('gclock').textContent=FlashGames.clock(game.left)}
 function gmsg(t,k){const e=document.getElementById('gmsg');if(e){e.textContent=t;e.className='gmsg '+(k||'')}}
 function found(n){game.found+=n;drawLives()}
-// Une mauvaise réponse retire une vie. Renvoie faux si le jeu s'arrête.
-function wrong(){
-  game.lives=Math.max(0,game.lives-1);if(!game.trial&&gs){gs=FlashGames.loseLife(gs);saveGameState()}
-  drawLives();if(game.lives<1){endGame('lives');return false}return true;
-}
+// Une mauvaise réponse retire une vie, « Passer » une demi-vie. À 0, le jeu s'arrête.
+function spend(cost){game.lives=FlashGames.loseLife(game,cost).lives;if(!game.trial&&gs){gs=FlashGames.loseLife(gs,cost);saveGameState()}drawLives()}
+function wrong(){spend(1);if(game.lives<=0){endGame('lives');return false}return true}
 function later(fn){const g=game;g.lock=true;setTimeout(()=>{if(game===g&&!g.over){g.lock=false;fn()}},1100)}
 const gimg=u=>u?'<img src="'+esc(u)+'" alt="">':'';
 
@@ -1968,7 +1966,7 @@ function drawWord(){
   const q=game.q;
   document.getElementById('gbody').innerHTML='<p class="gask">Quel est ce mot ?</p><div id="gclues">'+clueHtml(q.clues[0])+'</div>'
     +'<form onsubmit="checkWord();return false"><input type="text" id="gin" maxlength="60" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Ta réponse" placeholder="Ta réponse"><button class="btn bpu bw" style="margin-top:8px">Valider</button></form>'
-    +'<div id="gmsg" class="gmsg" role="status"></div><div class="row"><button class="btn" id="gmore" onclick="moreClue()">Un autre indice</button><button class="btn" onclick="skipWord()">Passer</button></div>';
+    +'<div id="gmsg" class="gmsg" role="status"></div><div class="row"><button class="btn" id="gmore" onclick="moreClue()">Un autre indice</button><button class="btn" onclick="skipWord()">Passer (−½ vie)</button></div>';
 }
 function moreClue(){
   if(game.lock||game.clue>=game.q.clues.length)return;
@@ -1980,13 +1978,13 @@ function checkWord(){
   if(FlashGames.sameAnswer(v.value,game.q.answer)){found(1);gmsg('Oui : '+game.q.answer,'ok');later(nextRound)}
   else if(wrong()){gmsg('Ce n\'est pas ce mot. Essaie encore ou passe.','no');v.select()}
 }
-function skipWord(){if(game.lock)return;gmsg('La réponse était : '+game.q.answer);later(nextRound)}
+function skipWord(){if(game.lock)return;spend(FlashGames.RULES.skipCost);gmsg('La réponse était : '+game.q.answer);later(()=>game.lives<=0?endGame('lives'):nextRound())}
 function drawLetters(){
   const p=game.p,used=new Set(game.pick);
   document.getElementById('gbody').innerHTML='<p class="gask">'+(p.byWord?'Remets les mots dans l\'ordre.':'Remets les lettres dans l\'ordre.')+'</p>'+clueHtml(game.q.clues[0])
     +'<div class="gslots" aria-label="Ta réponse">'+p.right.map((_,i)=>i<game.pick.length?'<button class="gt on" onclick="unpick('+i+')" aria-label="Retirer '+esc(p.mixed[game.pick[i]])+'">'+esc(p.mixed[game.pick[i]])+'</button>':'<span class="gt slot"></span>').join('')+'</div>'
     +'<div class="gslots">'+p.mixed.map((x,i)=>'<button class="gt" onclick="pickPiece('+i+')"'+(used.has(i)?' disabled':'')+'>'+esc(x)+'</button>').join('')+'</div>'
-    +'<div id="gmsg" class="gmsg" role="status"></div><div class="row"><button class="btn" onclick="skipWord()">Passer</button></div>';
+    +'<div id="gmsg" class="gmsg" role="status"></div><div class="row"><button class="btn" onclick="skipWord()">Passer (−½ vie)</button></div>';
 }
 function unpick(i){if(game.lock)return;game.pick.splice(i,1);drawLetters()}
 function pickPiece(i){

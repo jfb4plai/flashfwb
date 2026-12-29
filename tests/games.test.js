@@ -23,6 +23,12 @@ t('après 0 vie, étudier permet de rejouer',()=>{
   let s={ms:0,lives:1,ready:false};s=G.loseLife(s);s=G.loseLife(s);assert.strictEqual(s.lives,0);
   assert.strictEqual(G.addStudy(s,25*M).lives,5);
 });
+t('passer retire une demi-vie, gardée à la réouverture',()=>{
+  let s={ms:0,lives:3,ready:false};s=G.loseLife(s,G.RULES.skipCost);assert.strictEqual(s.lives,2.5);
+  assert.strictEqual(G.cleanState(s,3).lives,2.5);assert.strictEqual(G.addStudy(s,25*M).lives,7.5);
+  assert.strictEqual(G.loseLife({...s,lives:.5},G.RULES.skipCost).lives,0);
+  assert.strictEqual(G.livesText(3),'3 vies');assert.strictEqual(G.livesText(2.5),'2½ vies');assert.strictEqual(G.livesText(1.5),'1½ vie');assert.strictEqual(G.livesText(.5),'½ vie');assert.strictEqual(G.livesText(0),'0 vie');
+});
 t('état abîmé ou absent : on repart des vies de départ',()=>{
   assert.deepStrictEqual(G.cleanState(null,3),{ms:0,lives:3,ready:false});
   assert.deepStrictEqual(G.cleanState({ms:'x',lives:-2,ready:1},4),{ms:0,lives:4,ready:true});

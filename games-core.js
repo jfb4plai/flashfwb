@@ -6,7 +6,7 @@
 })(typeof self!=='undefined'?self:this,function(){
 
   // Règles décidées avec l'enseignant. Les vies s'accumulent sans limite.
-  const RULES={studyMs:25*60000,gameMs:3*60000,livesPerStudy:5,startLives:3};
+  const RULES={studyMs:25*60000,gameMs:3*60000,livesPerStudy:5,startLives:3,skipCost:.5};
   const FORMULA=/\$\S(?:[^$\n]*?\S)?\$/;
   const STOP=new Set(['de','du','des','d','la','le','les','l','un','une','et','ou','en','au','aux','a','non','par','pour','sur','sous']);
 
@@ -15,7 +15,7 @@
   function cleanState(s,startLives){
     if(!s||typeof s!=='object')return newState(startLives);
     const n=(v,d)=>Number.isFinite(v)&&v>=0?v:d;
-    return{ms:Math.min(n(s.ms,0),RULES.studyMs),lives:Math.floor(n(s.lives,startLives)),ready:!!s.ready};
+    return{ms:Math.min(n(s.ms,0),RULES.studyMs),lives:Math.floor(n(s.lives,startLives)*2)/2,ready:!!s.ready};
   }
   // Ajoute du temps d'étude. À 25 minutes : 5 vies de plus et une partie disponible ; le compteur attend ensuite la partie.
   function addStudy(s,ms){
@@ -25,7 +25,8 @@
     return{ms:RULES.studyMs,lives:s.lives+RULES.livesPerStudy,ready:true};
   }
   function startGame(s){return{...s,ms:0,ready:false}}
-  function loseLife(s){return{...s,lives:Math.max(0,s.lives-1)}}
+  function loseLife(s,cost=1){return{...s,lives:Math.max(0,s.lives-cost)}}
+  function livesText(n){const w=Math.floor(n),h=n>w;return(w||!h?w:'')+(h?'½':'')+' vie'+(n>=2?'s':'')}
   function minutesLeft(s){return s.ready?0:Math.max(1,Math.ceil((RULES.studyMs-s.ms)/60000))}
 
   // ===== Textes =====
@@ -117,5 +118,5 @@
 
   function clock(ms){const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 
-  return{RULES,newState,cleanState,addStudy,startGame,loseLife,minutesLeft,norm,sameAnswer,mask,firstLetter,shuffle,toItem,writable,questions,pieces,lettersOk,pairRound,available,draw,clock};
+  return{RULES,newState,cleanState,addStudy,startGame,loseLife,livesText,minutesLeft,norm,sameAnswer,mask,firstLetter,shuffle,toItem,writable,questions,pieces,lettersOk,pairRound,available,draw,clock};
 });
