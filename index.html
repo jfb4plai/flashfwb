@@ -181,6 +181,7 @@ body.dys .fctxt{line-height:1.7;font-size:20px}
 .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:200;display:flex;align-items:center;justify-content:center;padding:16px}
 .modal-overlay.hidden{display:none}
 .modal{background:var(--bg);border-radius:var(--rr);padding:24px;max-width:400px;width:100%;position:relative;max-height:90vh;overflow-y:auto}
+#qr-container canvas,#qr-container img{width:100%;height:auto}
 .modal-close{position:absolute;top:12px;right:12px;background:none;border:none;cursor:pointer;font-size:20px;color:var(--tx3);line-height:1}
 .code-badge{font-size:28px;font-weight:700;letter-spacing:4px;color:var(--tx);background:var(--bg2);border-radius:var(--rm);padding:10px 16px;text-align:center;margin:10px 0;font-family:monospace}
 .code-input-big{font-size:20px;letter-spacing:3px;text-align:center;font-family:monospace;text-transform:uppercase}
@@ -570,7 +571,8 @@ body.editing .dys-fab{bottom:70px}
     <h3 style="font-size:16px;font-weight:600;margin-bottom:4px">Code de classe</h3>
     <p id="qr-deck-name" style="font-size:14px;color:var(--tx2);margin-bottom:8px"></p>
     <div class="code-badge" id="qr-code-text"></div>
-    <div id="qr-container" style="display:flex;justify-content:center;margin:12px 0"></div>
+    <!-- marge blanche de 4 carrés (32 px), exigée pour la lecture, y compris en mode sombre -->
+    <div id="qr-container" style="box-sizing:border-box;width:min(296px,100%);margin:12px auto;padding:min(32px,10.8%);background:#fff"></div>
     <p style="font-size:14px;color:var(--tx2);text-align:center;margin-bottom:12px">Les élèves scannent le QR code ou saisissent le code sur <strong>flashfwb.vercel.app</strong></p>
     <div style="display:flex;gap:8px;margin-bottom:10px">
       <button class="btn bp" style="flex:1" onclick="copyCode()">Copier le code</button>
@@ -1116,7 +1118,8 @@ async function openCodeModal(deckId,deckName){
   document.getElementById('qr-code-text').textContent=str;
   const container=document.getElementById('qr-container');
   container.innerHTML='';
-  new QRCode(container,{text:window.location.origin+window.location.pathname+'#code='+str,width:180,height:180,colorDark:'#1a1a1a',colorLight:'#ffffff'});
+  // correction M : 29 carrés de côté au lieu de 37 (H, valeur par défaut), donc plus gros ; 232 px = 8 px par carré
+  new QRCode(container,{text:window.location.origin+window.location.pathname+'#code='+str,width:232,height:232,colorDark:'#000000',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});
   document.getElementById('qr-modal').classList.remove('hidden');
 }
 async function setCodesOnly(){
@@ -1149,9 +1152,12 @@ function closeQR(){document.getElementById('qr-modal').classList.add('hidden')}
 function copyCode(){navigator.clipboard.writeText(activeCodeStr).then(()=>toast('Code copié : '+activeCodeStr))}
 function printQR(){
   const canvas=document.getElementById('qr-container').querySelector('canvas');if(!canvas)return;
-  const w=window.open('','_blank');
-  w.document.write('<html><body style="text-align:center;font-family:sans-serif;padding:40px"><h2>FlashPLAI — Code de classe</h2><p style="margin:8px 0 16px">'+esc(document.getElementById('qr-deck-name').textContent)+'</p><img src="'+canvas.toDataURL()+'" style="width:200px;height:200px"><br><div style="font-size:28px;font-weight:700;letter-spacing:4px;margin:12px 0;font-family:monospace">'+activeCodeStr+'</div><p style="color:#666">flashfwb.vercel.app</p></body></html>');
-  w.document.close();w.print();
+  const w=window.open('','_blank');if(!w){toast('Autorise l\'ouverture de fenêtres pour imprimer');return}
+  w.document.write('<html><body style="text-align:center;font-family:sans-serif;padding:40px"><h2>FlashPLAI — Code de classe</h2><p style="margin:8px 0 16px">'+esc(document.getElementById('qr-deck-name').textContent)+'</p><img src="'+canvas.toDataURL()+'" style="width:75mm;height:75mm;margin:6mm;image-rendering:pixelated"><br><div style="font-size:28px;font-weight:700;letter-spacing:4px;margin:12px 0;font-family:monospace">'+activeCodeStr+'</div><p style="color:#666">flashfwb.vercel.app</p></body></html>');
+  w.document.close();
+  // attendre que l'image soit prête : sinon Chrome imprime un cadre vide
+  const go=()=>w.print();
+  w.document.querySelector('img').decode().then(go,go);
 }
 function printStudentCodes(){
   const n=Math.max(1,Math.min(40,parseInt(document.getElementById('sc-n').value)||0));
