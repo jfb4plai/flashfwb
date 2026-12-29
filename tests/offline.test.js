@@ -112,4 +112,40 @@ t('modification : réponse entièrement réécrite = sens changé',()=>{
   assert.strictEqual(F.changeKind('Q','Le soleil se lève à l\'est','Q','Paris est une ville'),'meaning');
 });
 
+t('3e face : lecture de la base, vide = carte à 2 faces',()=>{
+  const vide={xText:'',xImg:null,xImgUrl:null};
+  assert.deepStrictEqual(F.readFace3(null),vide);
+  assert.deepStrictEqual(F.readFace3(undefined),vide);
+  assert.deepStrictEqual(F.readFace3({text:'  ',img:''}),{...vide,xText:'  '});
+  assert.deepStrictEqual(F.readFace3({text:'chantier',img:'https://x.be/a.png'}),{xText:'chantier',xImg:null,xImgUrl:'https://x.be/a.png'});
+  assert.deepStrictEqual(F.readFace3({img:'data:image/png;base64,AA'}),{xText:'',xImg:'data:image/png;base64,AA',xImgUrl:null});
+});
+
+t('3e face : écriture, rien à garder = null',()=>{
+  assert.strictEqual(F.writeFace3({xText:'  '}),null);
+  assert.strictEqual(F.writeFace3({}),null);
+  assert.deepStrictEqual(F.writeFace3({xText:' mur '}),{text:'mur',img:null});
+  assert.deepStrictEqual(F.writeFace3({xText:'',xImgUrl:'https://x.be/a.png'}),{text:'',img:'https://x.be/a.png'});
+});
+
+t('3e face : une cellule importée est une image si c\'est une adresse, sinon un texte',()=>{
+  assert.deepStrictEqual(F.cellFace3(' https://x.be/a.png '),{xText:'',xImgUrl:'https://x.be/a.png'});
+  assert.deepStrictEqual(F.cellFace3('mur de briques'),{xText:'mur de briques',xImgUrl:null});
+  assert.deepStrictEqual(F.cellFace3('javascript:alert(1)'),{xText:'javascript:alert(1)',xImgUrl:null});
+  assert.strictEqual(F.cellFace3('  '),null);
+});
+
+t('3e face : images et formules prises en compte pour le hors ligne',()=>{
+  assert.deepStrictEqual(F.imageUrlsOf([{q_img:null,face3:{img:'https://x.be/a.png'}},{face3:null},{xImgUrl:'https://x.be/b.png'}]),['https://x.be/a.png','https://x.be/b.png']);
+  assert.strictEqual(F.hasFormula([{question:'a',answer:'b',face3:{text:'$x^2$'}}]),true);
+  assert.strictEqual(F.hasFormula([{question:'a',answer:'b',face3:null}]),false);
+});
+
+t('modification : ajouter ou retirer une 3e face ne touche pas la progression, la changer oui',()=>{
+  assert.strictEqual(F.changeKind('q','a','q','a','','mur porteur'),'same');
+  assert.strictEqual(F.changeKind('q','a','q','a','mur porteur',''),'same');
+  assert.strictEqual(F.changeKind('q','a','q','a','mur porteur','cloison'),'meaning');
+  assert.strictEqual(F.changeKind('q','a','q','a'),'same');
+});
+
 console.log('\n'+n+' tests passés'+(process.exitCode?' — AVEC ÉCHECS':''));
