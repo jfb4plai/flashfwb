@@ -109,6 +109,25 @@
     return{left,right:shuffle(right,rnd)};
   }
 
+  // ===== Fin de paquet : écrire les mots classés « Maîtrisé » =====
+  // done = {id de carte: date (ms) de la note au moment où le mot a été bien écrit}. Une carte étudiée depuis est à réécrire.
+  const seenMs=c=>Date.parse(c.lastSeen)||0;
+  function verified(c,done){return !!done&&done[c.id]===seenMs(c)}
+  // Vide tant qu'une carte n'est pas « Maîtrisé ». Les réponses sans mot à écrire (image, formule, phrase) ne sont pas demandées.
+  function toCheck(cards,target,done){
+    if(!cards.length||cards.some(c=>c.box!==3))return[];
+    const out=[];
+    for(const c of cards){
+      if(verified(c,done))continue;
+      const it=toItem(c,target),answers=it.answers.map(f=>f.text).filter(writable);
+      const clue={text:mask(it.given.text,answers.join(' ')),img:it.given.img};
+      if(answers.length&&(clue.text||clue.img))out.push({id:it.id,clue,answers});
+    }
+    return out;
+  }
+  // Rang de la réponse reconnue (deux réponses : dans l'ordre que l'on veut), ou -1
+  function matchAnswer(answers,typed){return answers.findIndex(a=>sameAnswer(typed,a))}
+
   // Jeux possibles avec ces cartes, puis tirage au sort
   function available(cards,target){
     const q=questions(cards,target),g=[];
@@ -121,5 +140,5 @@
 
   function clock(ms){const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 
-  return{RULES,newState,cleanState,addStudy,startGame,loseLife,livesText,minutesLeft,norm,sameAnswer,hyphenMissed,mask,firstLetter,shuffle,toItem,writable,questions,pieces,lettersOk,pairRound,available,draw,clock};
+  return{RULES,newState,cleanState,addStudy,startGame,loseLife,livesText,minutesLeft,norm,sameAnswer,hyphenMissed,mask,firstLetter,shuffle,toItem,writable,questions,pieces,lettersOk,pairRound,available,draw,clock,seenMs,toCheck,matchAnswer};
 });

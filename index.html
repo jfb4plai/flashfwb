@@ -368,6 +368,10 @@ body.editing .dys-fab{bottom:70px}
     <div class="fld" style="flex:1 1 200px;margin-bottom:0"><label for="dtrade">Métier (facultatif)</label><input type="text" id="dtrade" maxlength="60" list="trade-list" placeholder="ex : Maçonnerie" autocomplete="off"><datalist id="trade-list"></datalist><small class="help">Sert à classer vos paquets sur l'accueil. Les élèves ne le voient pas.</small></div>
     <div class="fld" style="flex:1 1 200px;margin-bottom:0"><label for="dtarget">Mot cible</label><select id="dtarget"><option value="a">Côté réponse</option><option value="q">Côté question</option></select><small class="help">La face qui porte le mot à deviner dans les jeux. L'étude des cartes ne change pas.</small></div>
   </div>
+  <div class="shb" id="check-row">
+    <label style="display:flex;align-items:center;gap:8px;font-size:16px;cursor:pointer"><input type="checkbox" id="dcheck" checked> Faire écrire les mots à la fin du paquet</label>
+    <small class="help">Quand l'élève a classé toutes les cartes dans « Maîtrisé », il écrit chaque mot. Une erreur renvoie la carte dans « A revoir ». À décocher si écrire est un obstacle, par exemple pour un élève dyslexique : le réglage vaut pour tous les élèves de ce paquet.</small>
+  </div>
   <div class="shb">
     <h4>Pause jeu : essayer avec ce paquet</h4>
     <small class="help">L'app tire un des trois jeux au sort pour l'élève. Ici, vous choisissez. Rien n'est enregistré.</small>
@@ -611,11 +615,12 @@ let authMode='login',isStudent=false,sName='',sCodeId='',sCodeStr='',isRecovery=
 let csvParsed=null,activeCodeId=null,activeCodeStr='',hasExpiry=false;
 let hasGaps=true; // faux si la migration v9 (colonnes gap2, gap3) n'est pas faite : délais fixes 1 et 3 jours
 let hasV10=true; // faux si la migration v10 (3e face, mot cible, métier) n'est pas faite : champs masqués, cartes à 2 faces
+let hasV12=true; // faux si la migration v12 (écrire les mots en fin de paquet) n'est pas faite : ni réglage, ni obligation
 // Faces d'une carte : question, réponse, 3e face facultative (x). Noms des champs dans l'app.
 const SIDE={q:{text:'question',img:'qImg',url:'qImgUrl',aud:'qAud'},a:{text:'answer',img:'aImg',url:'aImgUrl',aud:'aAud'},x:{text:'xText',img:'xImg',url:'xImgUrl',aud:null}};
 const hasX=c=>!!((c.xText||'').trim()||c.xImg||c.xImgUrl);
 // Mot cible (face à deviner dans les jeux) et métier du paquet, lus dans l'éditeur
-function readMeta(){return{target:document.getElementById('dtarget').value==='q'?'q':'a',trade:document.getElementById('dtrade').value.replace(/\s+/g,' ').trim().slice(0,60)}}
+function readMeta(){return{target:document.getElementById('dtarget').value==='q'?'q':'a',trade:document.getElementById('dtrade').value.replace(/\s+/g,' ').trim().slice(0,60),typeCheck:document.getElementById('dcheck').checked}}
 // Délais de révision (jours) lus dans l'éditeur : entiers de 1 à 365, la boîte 3 n'est jamais plus courte que la boîte 2
 function readGaps(){
   const n=(id,def)=>{const v=parseInt(document.getElementById(id).value,10);return Number.isFinite(v)?Math.min(365,Math.max(1,v)):def};
@@ -758,7 +763,7 @@ function useProfile(i){const p=getProfiles()[i];if(!p)return;document.getElement
 async function forgetProfiles(){
   let n=0;try{n=(await dbAll('outbox')).length}catch{}
   if(!confirm('Effacer les prénoms, les codes et les copies de paquets enregistrés sur cet appareil ?'+(n?'\n\nATTENTION : '+n+' réponse'+(n>1?'s':'')+' pas encore envoyée'+(n>1?'s':'')+(n>1?' seront perdues':' sera perdue')+'. Se connecter d\'abord pour les envoyer.':'')))return;
-  try{localStorage.removeItem(PROF_KEY);localStorage.removeItem(GAME_KEY)}catch{}
+  try{localStorage.removeItem(PROF_KEY);localStorage.removeItem(GAME_KEY);localStorage.removeItem(CHECK_KEY)}catch{}
   try{await dbClear('decks');await dbClear('outbox')}catch{}
   try{if(window.caches)await caches.delete('flashplai-img-v1')}catch{}
   renderProfiles();toast('Données de cet appareil effacées');
@@ -983,7 +988,7 @@ function openStudentDeck(payload,pending){
   if(!deck){toast('Paquet introuvable');return}
   const pm=FlashOffline.currentBoxes(payload.progress,pending);
   const d={id:deck.id,name:deck.name,langQ:deck.lang_q,langA:deck.lang_a,tts:deck.tts,shuffle:deck.shuffle||'leitner',
-    noSkipBox:!!deck.no_skip_box,weightedReview:!!deck.weighted_review,spaced:!!deck.spaced,gap2:deck.gap2||1,gap3:deck.gap3||3,target:deck.target_side||'a',lives:deck.game_lives||3,
+    noSkipBox:!!deck.no_skip_box,weightedReview:!!deck.weighted_review,spaced:!!deck.spaced,gap2:deck.gap2||1,gap3:deck.gap3||3,target:deck.target_side||'a',lives:deck.game_lives||3,typeCheck:deck.type_check===true,
     cards:(payload.cards||[]).map(c=>mapCard(c,pm[c.id]))};
   isStudent=true;
   document.getElementById('student-bar').style.display='block';
@@ -1016,8 +1021,9 @@ sb.auth.onAuthStateChange(async(event,session)=>{
 
 async function loadDecks(){
   const base='id,name,lang_q,lang_a,tts,shuffle,no_skip_box,weighted_review,created_at';
-  const sel=()=>base+(hasSpaced?',spaced':'')+(hasGaps?',gap2,gap3':'')+(hasV10?',target_side,trade':'');
+  const sel=()=>base+(hasSpaced?',spaced':'')+(hasGaps?',gap2,gap3':'')+(hasV10?',target_side,trade':'')+(hasV12?',type_check':'');
   let{data,error}=await sb.from('decks').select(sel()).order('created_at',{ascending:false});
+  if(error&&hasV12&&/type_check/i.test(error.message||'')){hasV12=false;({data,error}=await sb.from('decks').select(sel()).order('created_at',{ascending:false}))}
   if(error&&hasV10&&/target_side|trade/i.test(error.message||'')){hasV10=false;({data,error}=await sb.from('decks').select(sel()).order('created_at',{ascending:false}))}
   if(error&&hasGaps&&/gap[23]/i.test(error.message||'')){hasGaps=false;({data,error}=await sb.from('decks').select(sel()).order('created_at',{ascending:false}))}
   if(error&&hasSpaced&&/spaced/i.test(error.message||'')){hasSpaced=false;({data,error}=await sb.from('decks').select(sel()).order('created_at',{ascending:false}))}
@@ -1031,7 +1037,7 @@ async function loadDecks(){
   }
   decks=(data||[]).map(d=>({
     id:d.id,name:d.name,langQ:d.lang_q,langA:d.lang_a,tts:d.tts,shuffle:d.shuffle||'leitner',
-    noSkipBox:!!d.no_skip_box,weightedReview:!!d.weighted_review,spaced:!!d.spaced,gap2:d.gap2||1,gap3:d.gap3||3,target:d.target_side||'a',trade:d.trade||'',
+    noSkipBox:!!d.no_skip_box,weightedReview:!!d.weighted_review,spaced:!!d.spaced,gap2:d.gap2||1,gap3:d.gap3||3,target:d.target_side||'a',trade:d.trade||'',typeCheck:d.type_check!==false,
     createdAt:new Date(d.created_at).getTime(),
     cards:allCards.filter(c=>c.deck_id===d.id).map(c=>mapCard(c,null))
   }));
@@ -1042,7 +1048,7 @@ async function loadDecks(){
 async function saveDeckCloud(name,langQ,langA,tts,shuffle,cards,noSkipBox,weightedReview,spaced){
   const id=editId||uid();
   console.log('[SAVE] 1/3 upsert deck...',id.slice(0,8));
-  const{error:de}=await sb.from('decks').upsert({id,user_id:user.id,name,lang_q:langQ,lang_a:langA,tts,shuffle,no_skip_box:!!noSkipBox,weighted_review:!!weightedReview,...(hasSpaced?{spaced:!!spaced}:{}),...(hasGaps?readGaps():{}),...(hasV10?{target_side:readMeta().target,trade:readMeta().trade||null}:{})});
+  const{error:de}=await sb.from('decks').upsert({id,user_id:user.id,name,lang_q:langQ,lang_a:langA,tts,shuffle,no_skip_box:!!noSkipBox,weighted_review:!!weightedReview,...(hasSpaced?{spaced:!!spaced}:{}),...(hasGaps?readGaps():{}),...(hasV10?{target_side:readMeta().target,trade:readMeta().trade||null}:{}),...(hasV12?{type_check:readMeta().typeCheck}:{})});
   if(de){console.error('[SAVE] deck error:',de.message);throw de;}
   console.log('[SAVE] 2/3 deck ok — upsert',cards.length,'cartes...');
   if(editId){
@@ -1258,6 +1264,8 @@ function openCreate(id){
   document.getElementById('gap-row').style.display=hasGaps?'flex':'none';
   document.getElementById('dtarget').value=d?.target||'a';
   document.getElementById('dtrade').value=d?.trade||'';
+  document.getElementById('dcheck').checked=d?.typeCheck!==false;
+  document.getElementById('check-row').style.display=hasV12?'':'none';
   document.getElementById('trade-list').innerHTML=[...new Set(decks.map(x=>x.trade).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr')).map(t=>'<option value="'+esc(t)+'">').join('');
   document.getElementById('meta-row').style.display=hasV10?'':'none';
   document.querySelectorAll('#vc .v10').forEach(e=>{e.style.display=hasV10?'':'none'});
@@ -1869,7 +1877,53 @@ async function rateInner(r){
   if(studyIdx>=studyQueue.length)showComplete();else renderStudy();
 }
 
+// ===== FIN DE PAQUET (élève) : tout est « Maîtrisé », il écrit chaque mot. Erreur : la carte retourne dans « A revoir » =====
+// Gardé sur l'appareil : les cartes déjà bien écrites (identifiant et date), pour ne pas tout recommencer. Aucun prénom ni code élève.
+const CHECK_KEY='flashplai_controle';
+let chk=null;
+function readChecked(){try{return JSON.parse(localStorage.getItem(CHECK_KEY)||'{}')||{}}catch{return{}}}
+function saveChecked(c){try{const d=readChecked();d[c.id]=FlashGames.seenMs(c);localStorage.setItem(CHECK_KEY,JSON.stringify(d))}catch{}}
+function startCheck(){
+  if(!isStudent||!studyDeck?.typeCheck)return false;
+  const list=FlashGames.toCheck(studyCards,studyDeck.target,{...readChecked(),...(chk&&chk.deck===studyDeck.id?chk.ok:{})});
+  if(!list.length)return false;
+  chk={deck:studyDeck.id,ok:chk&&chk.deck===studyDeck.id?chk.ok:{},list:FlashGames.shuffle(list),i:0,left:null,wait:false};
+  document.getElementById('cview').style.display='none';drawCheck();return true;
+}
+function drawCheck(){
+  const q=chk.list[chk.i];if(!chk.left)chk.left=[...q.answers];
+  document.getElementById('pf').style.width=Math.round(chk.i/chk.list.length*100)+'%';
+  document.getElementById('spg').textContent='Mot '+(chk.i+1)+' / '+chk.list.length;
+  document.getElementById('scontent').innerHTML='<div id="ctl"><p class="gask">Tu as tout classé « Maîtrisé ». Écris le mot pour le confirmer.</p>'+clueHtml(q.clue)
+    +(q.answers.length>1?'<p style="font-size:16px;margin-bottom:8px">'+(chk.left.length>1?'Il y a 2 réponses. Écris-en une.':'Écris l\'autre réponse.')+'</p>':'')
+    +'<form onsubmit="checkTyped();return false"><input type="text" id="cin" maxlength="60" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Ta réponse" placeholder="Ta réponse"><button class="btn bpu bw" id="cok" style="margin-top:8px">Valider</button></form>'
+    +'<div id="cmg" class="gmsg" role="status"></div><div class="row"><button class="btn" id="cno" onclick="checkFail()">Je ne sais plus</button></div></div>';
+}
+function checkMsg(t,k){const e=document.getElementById('cmg');e.textContent=t;e.className='gmsg '+k}
+// Le mot est noté : l'élève lit la correction, puis passe au suivant quand il veut
+function checkNext(){
+  chk.wait=true;document.getElementById('cin').disabled=true;document.getElementById('cno').style.display='none';
+  const b=document.getElementById('cok');b.textContent='Continuer';b.focus();
+}
+function checkTyped(){
+  if(chk.wait){chk.wait=false;if(!chk.left)chk.i++;if(chk.i<chk.list.length)drawCheck();else{document.getElementById('scontent').innerHTML='';showComplete()}return}
+  const v=document.getElementById('cin').value;if(!v.trim())return;
+  const q=chk.list[chk.i],k=FlashGames.matchAnswer(chk.left,v);
+  if(k<0){checkFail();return}
+  const a=chk.left.splice(k,1)[0];
+  checkMsg((FlashGames.hyphenMissed(v,a)?'Oui, mais avec un trait d\'union : ':'Oui : ')+a,'ok');
+  if(!chk.left.length){const c=studyCards.find(x=>x.id===q.id);if(c){chk.ok[c.id]=FlashGames.seenMs(c);saveChecked(c)}chk.left=null}
+  checkNext();
+}
+function checkFail(){
+  if(chk.wait)return;const q=chk.list[chk.i],c=studyCards.find(x=>x.id===q.id);
+  checkMsg('La réponse : '+chk.left.join(' et ')+'. La carte retourne dans « A revoir ».','no');chk.left=null;
+  if(c){c.box=1;c.lastSeen=new Date().toISOString();updBoxes();updateProgress(c.id,1,c.lastSeen).catch(e=>console.warn('[FlashPLAI] boîte non enregistrée :',e))}
+  checkNext();
+}
+
 function showComplete(){
+  if(startCheck())return;
   document.getElementById('scontent').innerHTML='';document.getElementById('pf').style.width='100%';document.getElementById('spg').textContent='Terminé !';updBoxes();
   const hard=studyCards.filter(c=>c.box===1).length;
   let msg=hard?hard+' carte(s) à retravailler. Continue !':'Excellent ! Toutes les cartes sont maîtrisées.';
@@ -1907,7 +1961,7 @@ function gameTick(){
   const now=performance.now(),d=now-lastTick;lastTick=now;
   if(document.visibilityState!=='visible'||d>3000)return;
   if(game&&!game.over){game.left-=d;drawClock();if(game.left<=0)endGame('time');return}
-  if(!gs||!isStudent||!document.getElementById('vs').classList.contains('active')||!document.getElementById('fc'))return;
+  if(!gs||!isStudent||!document.getElementById('vs').classList.contains('active')||!(document.getElementById('fc')||document.getElementById('ctl')))return;
   const was=gs.ready;gs=FlashGames.addStudy(gs,d);unsaved+=d;
   if(gs.ready!==was){saveGameState();toast('Pause jeu disponible : +'+FlashGames.RULES.livesPerStudy+' vies')}
   else if(unsaved>10000)saveGameState();
