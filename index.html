@@ -590,6 +590,10 @@ body.editing .dys-fab{bottom:70px}
       <input type="text" id="sc-n" inputmode="numeric" value="25" maxlength="2">
       <button class="btn bw" onclick="printStudentCodes()">Imprimer la liste des codes</button>
     </details>
+    <div id="only-row" style="margin-top:10px">
+      <label style="display:flex;align-items:center;gap:8px;font-size:16px;cursor:pointer"><input type="checkbox" id="only-chk" onchange="setCodesOnly()"> Refuser tout nouveau prénom</label>
+      <small class="help">Avec ce code de classe, un nouvel élève entre seulement avec un code, de E01 à E99. Les prénoms déjà enregistrés restent acceptés et gardent leur progression.</small>
+    </div>
     <div class="div"></div>
     <div style="display:flex;align-items:center;gap:10px">
       <span style="font-size:14px;color:var(--tx2);flex:1">Désactiver ce code</span>
@@ -615,6 +619,7 @@ let authMode='login',isStudent=false,sName='',sCodeId='',sCodeStr='',isRecovery=
 let csvParsed=null,activeCodeId=null,activeCodeStr='',hasExpiry=false;
 let hasGaps=true; // faux si la migration v9 (colonnes gap2, gap3) n'est pas faite : délais fixes 1 et 3 jours
 let hasV10=true; // faux si la migration v10 (3e face, mot cible, métier) n'est pas faite : champs masqués, cartes à 2 faces
+let hasV13=true,codesOnly=false; // codes élèves seulement (migration v13), pour le code de classe affiché
 let hasV12=true; // faux si la migration v12 (écrire les mots en fin de paquet) n'est pas faite : ni réglage, ni obligation
 // Faces d'une carte : question, réponse, 3e face facultative (x). Noms des champs dans l'app.
 const SIDE={q:{text:'question',img:'qImg',url:'qImgUrl',aud:'qAud'},a:{text:'answer',img:'aImg',url:'aImgUrl',aud:'aAud'},x:{text:'xText',img:'xImg',url:'xImgUrl',aud:null}};
@@ -866,7 +871,7 @@ async function flushOutbox(){
         else if(r.error){if(!problemToast){problemToast=true;toast('Envoi impossible : '+r.error.message)}}
         else if(r.status!=='ok'){
           offState.problem=r.status;
-          if(!problemToast){problemToast=true;toast('Le code de classe n\'est plus valide : tes réponses restent sur cet appareil. Prévenir l\'enseignant.')}
+          if(!problemToast){problemToast=true;toast((r.status==='codes_only'?'Ton prénom n\'est pas accepté dans cette classe':'Le code de classe n\'est plus valide')+' : tes réponses restent sur cet appareil. Prévenir l\'enseignant.')}
         }else{
           offState.online=true;offState.problem=null;offState.syncedAt=Date.now();
           if(r.data)adoptServer(r.data);
@@ -934,6 +939,7 @@ window.addEventListener('offline',()=>{offState.online=false;renderSyncBadge()})
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&navigator.onLine)scheduleFlush(500)});
 
 function normId(s){return(s||'').replace(/\s+/g,' ').trim().slice(0,30)}
+const CODES_ONLY_MSG='Ta classe utilise des codes élèves : écris ton code, par exemple E07, à la place de ton prénom.';
 async function studentLogin(){
   const name=normId(document.getElementById('sname').value);
   const code=document.getElementById('scode').value.trim().toUpperCase();
@@ -950,6 +956,7 @@ async function studentLogin(){
       const r=await sendGroup(code,name,pend);
       if(r.net)netDown=true;
       else if(r.error){toast('Erreur : '+r.error.message);return}
+      else if(r.status==='codes_only'){toast(CODES_ONLY_MSG);return}
       else if(r.status!=='ok'){toast('Code invalide ou expiré');return}
       else if(r.data&&r.data.grace){toast('Ce code a expiré : tes réponses ont été envoyées, mais tu ne peux plus réviser avec lui.');return}
       else if(r.data&&r.data.deck)data=r.data;
@@ -961,6 +968,7 @@ async function studentLogin(){
         if(FlashOffline.isNetworkError(r.error))netDown=true;
         else{toast('Erreur : '+r.error.message);return}
       }else if(!r.data){toast('Code invalide ou expiré');return}
+      else if(r.data.status==='codes_only'){toast(CODES_ONLY_MSG);return}
       else data=r.data;
     }
     // 3. Pas de réseau : copie de cet appareil (créée à une entrée précédente en ligne)
@@ -1087,7 +1095,9 @@ function genCode(){const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';return'FWB-'+Array
 
 async function openCodeModal(deckId,deckName){
   // expires_at existe seulement après migration_v5.sql : on retente sans la colonne si elle manque
-  let r=await sb.from('class_codes').select('id,code,expires_at').eq('deck_id',deckId).eq('active',true).maybeSingle();
+  let r=hasV13?await sb.from('class_codes').select('id,code,expires_at,codes_only').eq('deck_id',deckId).eq('active',true).maybeSingle():{error:true};
+  if(r.error&&hasV13&&/codes_only/i.test(r.error.message||''))hasV13=false;
+  if(r.error)r=await sb.from('class_codes').select('id,code,expires_at').eq('deck_id',deckId).eq('active',true).maybeSingle();
   hasExpiry=!r.error;
   if(r.error)r=await sb.from('class_codes').select('id,code').eq('deck_id',deckId).eq('active',true).maybeSingle();
   const data=r.data;
@@ -1098,7 +1108,8 @@ async function openCodeModal(deckId,deckName){
     if(error){toast('Erreur : '+error.message);return}
     str=nc.code;cid=nc.id;
   }
-  activeCodeId=cid;activeCodeStr=str;
+  activeCodeId=cid;activeCodeStr=str;codesOnly=!!(data&&data.codes_only);
+  document.getElementById('only-row').style.display=hasV13?'':'none';document.getElementById('only-chk').checked=codesOnly;
   document.getElementById('exp-row').style.display=hasExpiry?'block':'none';
   showExpiry(exp);
   document.getElementById('qr-deck-name').textContent=deckName;
@@ -1107,6 +1118,12 @@ async function openCodeModal(deckId,deckName){
   container.innerHTML='';
   new QRCode(container,{text:window.location.origin+window.location.pathname+'#code='+str,width:180,height:180,colorDark:'#1a1a1a',colorLight:'#ffffff'});
   document.getElementById('qr-modal').classList.remove('hidden');
+}
+async function setCodesOnly(){
+  const el=document.getElementById('only-chk'),v=el.checked;
+  const{error}=await sb.from('class_codes').update({codes_only:v}).eq('id',activeCodeId);
+  if(error){el.checked=codesOnly;toast('Erreur : '+error.message);return}
+  codesOnly=v;toast(v?'Seuls les codes élèves sont acceptés, plus les prénoms déjà enregistrés':'Les prénoms sont de nouveau acceptés');
 }
 function showExpiry(exp){
   const sel=document.getElementById('exp-sel');sel.value='keep';

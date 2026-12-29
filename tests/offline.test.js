@@ -90,6 +90,7 @@ t('bandeau : quatre états',()=>{
   assert.strictEqual(F.badgeText({online:true,pending:1}),'1 réponse à envoyer');
   assert.ok(/^Synchronisé à \d\d h \d\d$/.test(F.badgeText({online:true,pending:0,syncedAt:Date.now()})));
   assert.ok(/non valide/.test(F.badgeText({online:true,pending:3,problem:'expired'})));
+  assert.ok(/Prénom non accepté : 2 réponses/.test(F.badgeText({online:true,pending:2,problem:'codes_only'})));
 });
 
 t('modification : casse, espaces, ponctuation finale = rien de visible',()=>{

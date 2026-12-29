@@ -79,6 +79,7 @@
     const plur=n+' réponse'+(n>1?'s':'');
     if(s.problem==='expired'||s.problem==='invalid')
       return 'Code de classe non valide : '+plur+' non envoyée'+(n>1?'s':'')+'. Prévenir l\'enseignant.';
+    if(s.problem==='codes_only')return 'Prénom non accepté : '+plur+' non envoyée'+(n>1?'s':'')+'. Prévenir l\'enseignant.';
     if(!s.online)return 'Hors ligne'+(n?' · '+plur+' à envoyer':' · rien à envoyer');
     if(n)return plur+' à envoyer';
     if(s.syncedAt){
