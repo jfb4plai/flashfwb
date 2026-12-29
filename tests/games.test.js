@@ -48,6 +48,23 @@ t('fin de paquet : mots à écrire seulement si tout est « Maîtrisé »',()=>{
   assert.strictEqual(G.matchAnswer(['Truelle','Outil de maçon'],'outil de macon'),1);assert.strictEqual(G.matchAnswer(['Truelle'],'truele'),-1);
   assert.strictEqual(G.toCheck([c('5','Linteau','Barre')],'q')[0].answers[0],'Linteau');
 });
+t('face présentée en premier : ordre des faces',()=>{
+  const c={question:'Déf',answer:'Bloc creux',xImgUrl:'i.png'},d={question:'Déf',answer:'Mur'};
+  const f=(k,t,o)=>{const r=G.faces(k,t,o);return r.front.join('+')+'>'+r.back.join('+')};
+  assert.deepStrictEqual(['q',undefined,'x','qx','a'].map(o=>f(c,'a',o)),['q>a+x','q>a+x','x>a+q','q+x>a','a>q+x']);
+  assert.deepStrictEqual(['q','x','qx','a'].map(o=>f(d,'a',o)),['q>a','q>a','q>a','a>q'],'sans 3e face : comme avant');
+  assert.deepStrictEqual([f(c,'q','x'),f(c,'q','qx')],['x>q+a','a+x>q']);
+});
+t('face présentée en premier : jeux et mots à écrire',()=>{
+  const c={id:'1',question:'Bloc comportant des alvéoles qui diminuent son poids tout en conservant sa résistance.',answer:'Bloc creux',xImgUrl:'i.png',box:3,lastSeen:'2026-12-29T10:00:00Z'},copy={...c};
+  assert.strictEqual(G.orient([c],'a','q')[0],c);assert.strictEqual(G.orient([c],'a','a')[0],c);
+  const x=G.orient([c],'a','x');assert.deepStrictEqual(G.questions(x,'a').map(q=>[q.answer,q.clues[0].text,q.clues[0].img]),[['Bloc creux','','i.png']]);
+  assert.ok(/^____ comportant/.test(G.questions(x,'a')[0].clues[1].text),'la définition masquée est le 2e indice');
+  assert.deepStrictEqual(G.toCheck(x,'a').map(k=>[k.answers,k.clue.img]),[[['Bloc creux'],'i.png']]);
+  const b=G.toCheck(G.orient([c],'a','qx'),'a')[0];assert.ok(b.clue.img==='i.png'&&/alvéoles/.test(b.clue.text)&&b.answers.length===1);
+  assert.deepStrictEqual(c,copy,'carte d\'origine intacte');
+  assert.strictEqual(G.orient([{id:'2',question:'q',answer:'a'}],'a','x')[0].question,'q');
+});
 t('état abîmé ou absent : on repart des vies de départ',()=>{
   assert.deepStrictEqual(G.cleanState(null,3),{ms:0,lives:3,ready:false});
   assert.deepStrictEqual(G.cleanState({ms:'x',lives:-2,ready:1},4),{ms:0,lives:4,ready:true});
