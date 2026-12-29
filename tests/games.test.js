@@ -1,0 +1,93 @@
+// Tests des règles de la pause jeu. Lancer : node tests/games.test.js
+const assert=require('assert');
+const G=require('../games-core.js');
+let n=0;
+function t(name,fn){try{fn();n++;console.log('ok   '+name)}catch(e){console.error('ECHEC '+name+'\n  '+e.message);process.exitCode=1}}
+const M=60000,card=(id,q,a,x)=>({id,question:q,answer:a,...x});
+const mur=card('1','Mur extérieur constituant une façade du bâtiment.','Mur de façade');
+const assise=card('2',"Rangée horizontale d'éléments de maçonnerie.",'Assise');
+const pignon=card('3',"Mur d'extrémité d'un bâtiment.",'Pignon');
+
+t('les minutes d\'étude s\'additionnent ; à 25 minutes, 5 vies et une partie',()=>{
+  let s=G.newState(3);
+  s=G.addStudy(s,10*M);assert.deepStrictEqual([s.lives,s.ready,G.minutesLeft(s)],[3,false,15]);
+  s=G.addStudy(s,15*M);assert.deepStrictEqual([s.lives,s.ready],[8,true]);
+  s=G.addStudy(s,60*M);assert.strictEqual(s.lives,8,'pas de nouvelles vies tant que la partie n\'est pas jouée');
+  s=G.startGame(s);assert.deepStrictEqual([s.ms,s.ready,s.lives],[0,false,8]);
+});
+t('vies accumulées sans limite',()=>{
+  let s=G.newState(3);for(let i=0;i<10;i++)s=G.startGame(G.addStudy(s,25*M));
+  assert.strictEqual(s.lives,53);
+});
+t('après 0 vie, étudier permet de rejouer',()=>{
+  let s={ms:0,lives:1,ready:false};s=G.loseLife(s);s=G.loseLife(s);assert.strictEqual(s.lives,0);
+  assert.strictEqual(G.addStudy(s,25*M).lives,5);
+});
+t('passer retire une demi-vie, gardée à la réouverture',()=>{
+  let s={ms:0,lives:3,ready:false};s=G.loseLife(s,G.RULES.skipCost);assert.strictEqual(s.lives,2.5);
+  assert.strictEqual(G.cleanState(s,3).lives,2.5);assert.strictEqual(G.addStudy(s,25*M).lives,7.5);
+  assert.strictEqual(G.loseLife({...s,lives:.5},G.RULES.skipCost).lives,0);
+  assert.strictEqual(G.livesText(3),'3 vies');assert.strictEqual(G.livesText(2.5),'2½ vies');assert.strictEqual(G.livesText(1.5),'1½ vie');assert.strictEqual(G.livesText(.5),'½ vie');assert.strictEqual(G.livesText(0),'0 vie');
+});
+t('trait d\'union oublié : accepté, mais signalé',()=>{
+  assert.ok(G.sameAnswer('porte a faux','Porte-à-faux'));
+  assert.ok(G.hyphenMissed('porte a faux','Porte-à-faux'));assert.ok(G.hyphenMissed('porte-à faux','Porte-à-faux'));
+  assert.ok(!G.hyphenMissed('PORTE-A-FAUX','Porte-à-faux'),'accent et majuscule ne comptent pas');
+  assert.ok(!G.hyphenMissed('porte\u2011à\u2011faux','Porte-à-faux'),'autre signe de trait d\'union');
+  assert.ok(!G.hyphenMissed('mur-porteur','Mur porteur'));assert.ok(!G.hyphenMissed('poutre','Porte-à-faux'));
+});
+t('état abîmé ou absent : on repart des vies de départ',()=>{
+  assert.deepStrictEqual(G.cleanState(null,3),{ms:0,lives:3,ready:false});
+  assert.deepStrictEqual(G.cleanState({ms:'x',lives:-2,ready:1},4),{ms:0,lives:4,ready:true});
+  assert.strictEqual(G.cleanState({ms:5,lives:0},3).lives,0);
+});
+t('accents et majuscules ignorés, autre mot refusé',()=>{
+  assert(G.sameAnswer('EBRASEMENT','Ébrasement'));assert(G.sameAnswer(' mortier colle ','Mortier-colle'));
+  assert(G.sameAnswer("membrane d’etancheite","Membrane d'étanchéité"));
+  assert(!G.sameAnswer('assises','Assise'));assert(!G.sameAnswer('',''));
+});
+t('les mots de la réponse sont masqués dans l\'indice',()=>{
+  assert.strictEqual(G.mask(mur.question,mur.answer),'____ extérieur constituant une ____ du bâtiment.');
+  assert.strictEqual(G.mask('Espace ventilé situé entre le sol','Vide ventilé'),'Espace ____ situé entre le sol');
+  assert.strictEqual(G.mask('Disposition des murs','Assise'),'Disposition des murs');
+});
+t('indices : la donnée, puis l\'image, puis la première lettre',()=>{
+  const q=G.questions([{...assise,xImgUrl:'i.png'}],'a');
+  assert.strictEqual(q.length,1);assert.deepStrictEqual(q[0].clues.map(c=>c.img||c.text),[assise.question,'i.png','Première lettre : A']);
+});
+t('1 donnée et 2 réponses à écrire = 2 mots',()=>{
+  assert.deepStrictEqual(G.questions([{...assise,xText:'Rang'}],'a').map(q=>q.answer),['Assise','Rang']);
+});
+t('mot cible côté question',()=>{
+  const q=G.questions([card('9','Assise','Rangée horizontale')],'q');
+  assert.strictEqual(q[0].answer,'Assise');assert.strictEqual(q[0].clues[0].text,'Rangée horizontale');
+});
+t('formules et longues phrases écartées des jeux où l\'on écrit',()=>{
+  assert.strictEqual(G.questions([card('1','Aire','$a^2$'),card('2','Quoi ?','Une très longue phrase qui ne se recopie pas sur un GSM')],'a').length,0);
+});
+t('morceaux : lettres pour un mot, mots pour un terme, jamais déjà en ordre',()=>{
+  for(let i=0;i<200;i++){
+    const a=G.pieces('Baie');assert.strictEqual(a.byWord,false);assert.notStrictEqual(a.mixed.join(''),'BAIE');assert.strictEqual([...a.mixed].sort().join(''),'ABEI');
+    const b=G.pieces('Bloc creux');assert.deepStrictEqual(b.mixed,['CREUX','BLOC']);
+  }
+  assert.strictEqual(G.pieces('Mortier-colle').byWord,true);
+});
+t('paires : 4 réponses au plus, réponses toutes présentes, pas de doublon',()=>{
+  const cs=[...Array(10)].map((_,i)=>card('c'+i,'def '+i,'mot '+i,i%2?{xText:'autre '+i}:{}));cs.push(card('dup','def 0','mot 0'));
+  for(let i=0;i<200;i++){
+    const r=G.pairRound(cs,'a');assert(r.right.length<=4&&r.left.length>=2);
+    assert.strictEqual(r.left.reduce((s,l)=>s+l.n,0),r.right.length);
+    assert.strictEqual(new Set(r.right.map(x=>x.text)).size,r.right.length);
+    assert(r.right.every(x=>r.left.some(l=>l.id===x.id)));
+  }
+});
+t('tirage au sort parmi les jeux possibles seulement',()=>{
+  assert.deepStrictEqual(G.available([mur,assise,pignon],'a'),['mot','paires','lettres']);
+  assert.deepStrictEqual(G.available([assise],'a'),['mot','lettres']);
+  assert.strictEqual(G.draw([],'a'),null);
+  const seen=new Set();for(let i=0;i<200;i++)seen.add(G.draw([mur,assise,pignon],'a'));assert.strictEqual(seen.size,3);
+});
+t('chrono affiché en minutes et secondes',()=>{
+  assert.strictEqual(G.clock(180000),'3:00');assert.strictEqual(G.clock(59001),'1:00');assert.strictEqual(G.clock(-5),'0:00');
+});
+console.log('\n'+n+' tests passés'+(process.exitCode?' — AVEC ÉCHECS':''));
