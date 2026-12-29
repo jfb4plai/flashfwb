@@ -128,10 +128,12 @@
     const text=(c.xText||'').trim(),img=c.xImg||c.xImgUrl||null;
     return text||img?{text,img}:null;
   }
-  // Cellule d'un fichier importé : une adresse web devient l'image de la face, tout le reste est du texte.
+  // Cellule d'un fichier importé : une adresse web ou une image intégrée (data:image, base64) devient l'image de la face,
+  // tout le reste est du texte. Une image intégrée reste dans le paquet : elle n'est publiée sur aucun site.
   function cellFace3(v){
     const t=String(v||'').trim();
     if(!t)return null;
+    if(/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/]+={0,2}$/i.test(t))return{xText:'',xImgUrl:t};
     return /^https?:\/\/\S+$/i.test(t)?{xText:'',xImgUrl:t}:{xText:t,xImgUrl:null};
   }
 
