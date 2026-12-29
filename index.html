@@ -9,6 +9,7 @@
 <link rel="apple-touch-icon" href="/icon-192.png">
 <script src="vendor/supabase.js"></script>
 <script src="offline-core.js"></script>
+<script src="games-core.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -87,6 +88,22 @@ label{font-size:14px;color:var(--tx2);display:block;margin-bottom:5px}
 .fc.f3 .fcx{border-top:1px solid var(--am);width:100%;margin-top:6px;padding-top:8px;display:flex;flex-direction:column;align-items:center;gap:5px}
 .fc.f3 .fcx[hidden]{display:none}
 .fc.f3 .fcx .fcimg{max-height:120px}
+.game-bar{display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--pul);border:.5px solid #AFA9EC;color:#3C3489;border-radius:var(--rm);padding:8px 12px;margin-bottom:12px;font-size:16px}
+.gtop{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;font-size:16px}
+#gclock{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+.gask{font-size:18px;font-weight:600;margin-bottom:10px}
+.gclue{background:var(--bg2);border:.5px solid var(--bd);border-radius:var(--rm);padding:12px;margin-bottom:8px;font-size:18px;line-height:1.45;text-align:center;overflow-wrap:anywhere}
+.gclue img{display:block;margin:0 auto 6px;max-width:100%;max-height:180px;border-radius:var(--rm)}
+#gin{font-size:18px}
+.gmsg{min-height:26px;margin:10px 0;font-size:16px;font-weight:500;text-align:center}.gmsg.ok{color:#085041}.gmsg.no{color:#791F1F}
+.gslots{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:12px 0}
+.gt{min-width:44px;min-height:44px;padding:6px 10px;font:inherit;font-size:20px;font-weight:600;border:1px solid var(--bd2);border-radius:var(--rm);background:var(--bg);color:var(--tx);cursor:pointer}
+.gt:disabled{opacity:.25}.gt.slot{border-style:dashed;background:none;cursor:default}.gt.on{background:var(--pul);color:#3C3489;border-color:#AFA9EC}
+.gpairs{display:grid;grid-template-columns:3fr 2fr;gap:8px}.gpairs>div{display:flex;flex-direction:column;gap:8px}
+.gp{flex:1 0 auto;min-height:56px;padding:8px;font:inherit;font-size:16px;line-height:1.35;border:1px solid var(--bd2);border-radius:var(--rm);background:var(--bg);color:var(--tx);cursor:pointer;overflow-wrap:anywhere}
+.gp img{display:block;margin:0 auto 4px;max-width:100%;max-height:90px}.gp small{display:block;font-size:14px;color:var(--tx2);margin-top:4px}
+.gp.sel{background:var(--pul);color:#3C3489;border:2px solid #7F77DD}.gp:disabled{opacity:.3}
+@media(prefers-color-scheme:dark){.gmsg.ok{color:#9FE1CB}.gmsg.no{color:#F7C1C1}}
 .trade-h{font-size:16px;font-weight:600;color:var(--tx2);margin:16px 0 8px}
 .fclbl{font-size:14px;color:var(--tx3);letter-spacing:.8px;text-transform:uppercase}
 .fctxt{font-size:16px;font-weight:500;line-height:1.4}
@@ -312,6 +329,12 @@ body.editing .dys-fab{bottom:70px}
   </div>
   <div style="margin-bottom:16px"><button class="btn bp" onclick="openCreate(null)" style="font-size:16px;padding:10px 20px">+ Nouveau paquet</button></div>
   <div id="deck-list"></div>
+  <div class="shb" id="home-opts" style="margin-top:20px">
+    <h4>Pause jeu des élèves</h4>
+    <label for="glives-n" style="font-size:16px">Vies de départ, pour tous vos paquets
+      <input type="number" id="glives-n" min="1" max="10" step="1" value="3" inputmode="numeric" style="width:5em;font-size:16px;padding:6px" onchange="saveTeacherLives()"></label>
+    <small class="help">Après 25 minutes d'étude, l'élève reçoit 5 vies et peut jouer 3 minutes. Un nouveau nombre de départ vaut pour les appareils où le paquet n'a pas encore été ouvert.</small>
+  </div>
 </div>
 
 <!-- CREATE -->
@@ -343,7 +366,12 @@ body.editing .dys-fab{bottom:70px}
   </div>
   <div class="row" id="meta-row" style="margin-bottom:12px;gap:10px">
     <div class="fld" style="flex:1 1 200px;margin-bottom:0"><label for="dtrade">Métier (facultatif)</label><input type="text" id="dtrade" maxlength="60" list="trade-list" placeholder="ex : Maçonnerie" autocomplete="off"><datalist id="trade-list"></datalist><small class="help">Sert à classer vos paquets sur l'accueil. Les élèves ne le voient pas.</small></div>
-    <div class="fld" style="flex:1 1 200px;margin-bottom:0"><label for="dtarget">Mot cible</label><select id="dtarget"><option value="a">Côté réponse</option><option value="q">Côté question</option></select><small class="help">La face qui porte le mot à deviner. Ce réglage servira aux jeux ; il ne change pas l'étude des cartes.</small></div>
+    <div class="fld" style="flex:1 1 200px;margin-bottom:0"><label for="dtarget">Mot cible</label><select id="dtarget"><option value="a">Côté réponse</option><option value="q">Côté question</option></select><small class="help">La face qui porte le mot à deviner dans les jeux. L'étude des cartes ne change pas.</small></div>
+  </div>
+  <div class="shb">
+    <h4>Pause jeu : essayer avec ce paquet</h4>
+    <small class="help">L'app tire un des trois jeux au sort pour l'élève. Ici, vous choisissez. Rien n'est enregistré.</small>
+    <div class="row"><button type="button" class="btn" onclick="tryGame('mot')">Qui suis-je ?</button><button type="button" class="btn" onclick="tryGame('paires')">Les paires</button><button type="button" class="btn" onclick="tryGame('lettres')">Lettres à replacer</button></div>
   </div>
   <div id="leitner-opts" style="display:none;margin-bottom:12px;background:var(--bg2);border:.5px solid var(--bd);border-radius:var(--rm);padding:12px;gap:20px;flex-wrap:wrap">
     <label style="display:flex;align-items:center;gap:6px;font-size:14px;color:var(--tx);cursor:pointer;margin-bottom:0">
@@ -457,6 +485,7 @@ body.editing .dys-fab{bottom:70px}
     <span id="spg" class="hsub"></span>
   </div>
   <div id="student-bar" style="display:none;margin-bottom:12px"></div>
+  <div class="game-bar" id="game-bar" role="status"></div>
   <div class="pw"><div class="pf" id="pf" style="width:0%"></div></div>
   <div class="boxes">
     <div class="box bx1"><div class="bxn" id="b1">0</div><div class="bxl">A revoir</div></div>
@@ -479,6 +508,17 @@ body.editing .dys-fab{bottom:70px}
       <button class="btn bp" onclick="restartStudy()">Recommencer</button>
     </div>
   </div>
+</div>
+
+<!-- PAUSE JEU -->
+<div id="vg" class="view">
+  <div class="hdr">
+    <button class="bback" onclick="quitGame()">← Arrêter</button>
+    <span id="gname" style="font-size:18px;font-weight:600"></span>
+    <img src="plai-logo.jpg" alt="PLAI" style="height:28px;object-fit:contain;margin-left:auto">
+  </div>
+  <div class="gtop"><span id="glives" role="status"></span><span id="gclock-row" style="display:flex;align-items:center;gap:10px"><span id="gclock" role="timer" aria-live="off"></span><button class="btn" id="gclock-btn" style="font-size:14px;padding:6px 12px" onclick="toggleClock()">Masquer le chrono</button></span></div>
+  <div id="gbody"></div>
 </div>
 
 <!-- RESULTS -->
@@ -718,7 +758,7 @@ function useProfile(i){const p=getProfiles()[i];if(!p)return;document.getElement
 async function forgetProfiles(){
   let n=0;try{n=(await dbAll('outbox')).length}catch{}
   if(!confirm('Effacer les prénoms, les codes et les copies de paquets enregistrés sur cet appareil ?'+(n?'\n\nATTENTION : '+n+' réponse'+(n>1?'s':'')+' pas encore envoyée'+(n>1?'s':'')+(n>1?' seront perdues':' sera perdue')+'. Se connecter d\'abord pour les envoyer.':'')))return;
-  try{localStorage.removeItem(PROF_KEY)}catch{}
+  try{localStorage.removeItem(PROF_KEY);localStorage.removeItem(GAME_KEY)}catch{}
   try{await dbClear('decks');await dbClear('outbox')}catch{}
   try{if(window.caches)await caches.delete('flashplai-img-v1')}catch{}
   renderProfiles();toast('Données de cet appareil effacées');
@@ -943,7 +983,7 @@ function openStudentDeck(payload,pending){
   if(!deck){toast('Paquet introuvable');return}
   const pm=FlashOffline.currentBoxes(payload.progress,pending);
   const d={id:deck.id,name:deck.name,langQ:deck.lang_q,langA:deck.lang_a,tts:deck.tts,shuffle:deck.shuffle||'leitner',
-    noSkipBox:!!deck.no_skip_box,weightedReview:!!deck.weighted_review,spaced:!!deck.spaced,gap2:deck.gap2||1,gap3:deck.gap3||3,target:deck.target_side||'a',
+    noSkipBox:!!deck.no_skip_box,weightedReview:!!deck.weighted_review,spaced:!!deck.spaced,gap2:deck.gap2||1,gap3:deck.gap3||3,target:deck.target_side||'a',lives:deck.game_lives||3,
     cards:(payload.cards||[]).map(c=>mapCard(c,pm[c.id]))};
   isStudent=true;
   document.getElementById('student-bar').style.display='block';
@@ -996,6 +1036,7 @@ async function loadDecks(){
     cards:allCards.filter(c=>c.deck_id===d.id).map(c=>mapCard(c,null))
   }));
   renderDecks();
+  loadTeacherLives().catch(()=>{});
 }
 
 async function saveDeckCloud(name,langQ,langA,tts,shuffle,cards,noSkipBox,weightedReview,spaced){
@@ -1760,8 +1801,8 @@ function isDue(c){
 }
 function updBoxes(){[1,2,3].forEach(b=>{const n=studyCards.filter(c=>c.box===b).length;document.getElementById('b'+b).textContent=n;document.getElementById('cb'+b).textContent=n})}
 function openStudy(id){stopRec();isStudent=false;document.getElementById('student-bar').style.display='none';const d=decks.find(x=>x.id===id);if(!d)return;openStudyCommon(d)}
-function openStudyCommon(d){spacingOff=false;studyDeck=d;studyCards=d.cards.map(c=>({...c}));buildQ();document.getElementById('stitle').textContent=d.name;showV('vs');renderStudy()}
-function exitStudy(){stopStudyAudio();if(isStudent){isStudent=false;showV('v-auth')}else{goHome()}}
+function openStudyCommon(d){spacingOff=false;studyDeck=d;studyCards=d.cards.map(c=>({...c}));buildQ();loadGameState();renderGameBar();document.getElementById('stitle').textContent=d.name;showV('vs');renderStudy()}
+function exitStudy(){stopStudyAudio();saveGameState();gs=null;if(isStudent){isStudent=false;showV('v-auth')}else{goHome()}}
 
 function renderStudy(){
   document.getElementById('cview').style.display='none';updBoxes();
@@ -1842,6 +1883,157 @@ function showComplete(){
 function retryHard(){studyQueue=studyCards.flatMap((c,i)=>c.box===1?[i]:[]);studyIdx=0;document.getElementById('cview').style.display='none';renderStudy()}
 function reviewAll(){spacingOff=true;restartStudy()}
 function restartStudy(){buildQ();document.getElementById('cview').style.display='none';renderStudy()}
+
+// ===== PAUSE JEU (élève) — règles pures et testées : games-core.js (FlashGames) =====
+// Gardé sur l'appareil seulement, par identifiant de paquet : temps d'étude, vies, partie disponible. Aucun prénom ni code élève.
+const GAME_KEY='flashplai_jeu',CLOCK_KEY='flashplai_chrono';
+const GAME_NAMES={mot:'Qui suis-je ?',paires:'Les paires',lettres:'Lettres à replacer'};
+let gs=null,game=null,lastTick=0,unsaved=0,hasV11=true,teacherLives=3;
+function readGames(){try{return JSON.parse(localStorage.getItem(GAME_KEY)||'{}')||{}}catch{return{}}}
+function saveGameState(){unsaved=0;if(!gs||!isStudent||!studyDeck)return;try{const all=readGames();all[studyDeck.id]=gs;localStorage.setItem(GAME_KEY,JSON.stringify(all))}catch{}}
+function loadGameState(){gs=isStudent&&studyDeck?FlashGames.cleanState(readGames()[studyDeck.id],studyDeck.lives||FlashGames.RULES.startLives):null;if(gs)saveGameState()}
+const livesTxt=n=>n+' vie'+(n>1?'s':'');
+// Bandeau au-dessus des cartes : la partie est proposée, jamais imposée
+function renderGameBar(){
+  const el=document.getElementById('game-bar');if(!el)return;
+  if(!gs||!isStudent||!FlashGames.available(studyCards,studyDeck.target).length){el.style.display='none';el.dataset.k='';return}
+  const m=FlashGames.minutesLeft(gs),k=gs.ready+'|'+m+'|'+gs.lives;
+  el.style.display='flex';if(el.dataset.k===k)return;el.dataset.k=k;
+  el.innerHTML=gs.ready?'<span><b>Pause jeu disponible</b> · '+livesTxt(gs.lives)+'</span><button class="btn bpu" onclick="openGame()">Jouer 3 minutes</button>'
+    :'<span>Pause jeu dans '+m+' min d\'étude · '+livesTxt(gs.lives)+'</span>';
+}
+// Une fois par seconde. Le temps compte seulement si l'app est affichée ; un écart (veille, app fermée) ne compte pas.
+function gameTick(){
+  const now=performance.now(),d=now-lastTick;lastTick=now;
+  if(document.visibilityState!=='visible'||d>3000)return;
+  if(game&&!game.over){game.left-=d;drawClock();if(game.left<=0)endGame('time');return}
+  if(!gs||!isStudent||!document.getElementById('vs').classList.contains('active')||!document.getElementById('fc'))return;
+  const was=gs.ready;gs=FlashGames.addStudy(gs,d);unsaved+=d;
+  if(gs.ready!==was){saveGameState();toast('Pause jeu disponible : +'+FlashGames.RULES.livesPerStudy+' vies')}
+  else if(unsaved>10000)saveGameState();
+  renderGameBar();
+}
+setInterval(gameTick,1000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&unsaved)saveGameState()});
+window.addEventListener('pagehide',()=>{if(unsaved)saveGameState()});
+
+function openGame(){
+  if(!gs||!gs.ready||gs.lives<1)return;
+  const kind=FlashGames.draw(studyCards,studyDeck.target);if(!kind)return;
+  gs=FlashGames.startGame(gs);saveGameState();
+  startGameView(kind,studyCards,studyDeck.target,gs.lives,false,'vs');
+}
+// Essai par l'enseignant depuis l'éditeur : rien n'est enregistré
+function tryGame(kind){
+  const cards=getDeckData().cards,target=readMeta().target;
+  if(!FlashGames.available(cards,target).includes(kind)){toast('Ce jeu demande plus de cartes, ou des mots plus courts côté mot cible');return}
+  startGameView(kind,cards,target,readTeacherLives(),true,'vc');
+}
+function startGameView(kind,cards,target,lives,trial,back){
+  stopStudyAudio();
+  game={kind,cards,target,lives,trial,back,left:FlashGames.RULES.gameMs,found:0,over:false,queue:[],lock:false};
+  document.getElementById('gname').textContent=GAME_NAMES[kind]+(trial?' (essai)':'');
+  document.getElementById('gclock-row').style.display='flex';
+  drawLives();applyClock();drawClock();showV('vg');window.scrollTo(0,0);nextRound();
+}
+function drawLives(){document.getElementById('glives').textContent=livesTxt(game.lives)+' · '+game.found+' mot'+(game.found>1?'s':'')}
+function clockHidden(){try{return localStorage.getItem(CLOCK_KEY)==='0'}catch{return false}}
+function applyClock(){const h=clockHidden();document.getElementById('gclock').style.display=h?'none':'';document.getElementById('gclock-btn').textContent=h?'Afficher le chrono':'Masquer le chrono'}
+function toggleClock(){try{localStorage.setItem(CLOCK_KEY,clockHidden()?'1':'0')}catch{}applyClock()}
+function drawClock(){document.getElementById('gclock').textContent=FlashGames.clock(game.left)}
+function gmsg(t,k){const e=document.getElementById('gmsg');if(e){e.textContent=t;e.className='gmsg '+(k||'')}}
+function found(n){game.found+=n;drawLives()}
+// Une mauvaise réponse retire une vie. Renvoie faux si le jeu s'arrête.
+function wrong(){
+  game.lives=Math.max(0,game.lives-1);if(!game.trial&&gs){gs=FlashGames.loseLife(gs);saveGameState()}
+  drawLives();if(game.lives<1){endGame('lives');return false}return true;
+}
+function later(fn){const g=game;g.lock=true;setTimeout(()=>{if(game===g&&!g.over){g.lock=false;fn()}},1100)}
+const gimg=u=>u?'<img src="'+esc(u)+'" alt="">':'';
+
+function nextRound(){
+  if(!game||game.over)return;
+  if(game.kind==='paires'){game.round=FlashGames.pairRound(game.cards,game.target);game.sel=null;game.done=new Set();drawPairs();return}
+  if(!game.queue.length){
+    const last=game.q&&game.q.answer;
+    game.queue=FlashGames.shuffle(FlashGames.questions(game.cards,game.target).filter(q=>game.kind==='mot'||FlashGames.lettersOk(q)));
+    if(game.queue.length>1&&game.queue[0].answer===last)game.queue.push(game.queue.shift());
+  }
+  game.q=game.queue.shift();game.clue=1;
+  if(game.kind==='lettres'){game.p=FlashGames.pieces(game.q.answer);game.pick=[]}
+  game.kind==='mot'?drawWord():drawLetters();
+}
+function clueHtml(c){return'<div class="gclue">'+gimg(c.img)+(c.text?'<div>'+rich(c.text)+'</div>':'')+'</div>'}
+function drawWord(){
+  const q=game.q;
+  document.getElementById('gbody').innerHTML='<p class="gask">Quel est ce mot ?</p><div id="gclues">'+clueHtml(q.clues[0])+'</div>'
+    +'<form onsubmit="checkWord();return false"><input type="text" id="gin" maxlength="60" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Ta réponse" placeholder="Ta réponse"><button class="btn bpu bw" style="margin-top:8px">Valider</button></form>'
+    +'<div id="gmsg" class="gmsg" role="status"></div><div class="row"><button class="btn" id="gmore" onclick="moreClue()">Un autre indice</button><button class="btn" onclick="skipWord()">Passer</button></div>';
+}
+function moreClue(){
+  if(game.lock||game.clue>=game.q.clues.length)return;
+  document.getElementById('gclues').insertAdjacentHTML('beforeend',clueHtml(game.q.clues[game.clue++]));
+  if(game.clue>=game.q.clues.length)document.getElementById('gmore').disabled=true;
+}
+function checkWord(){
+  if(game.lock)return;const v=document.getElementById('gin');if(!v.value.trim())return;
+  if(FlashGames.sameAnswer(v.value,game.q.answer)){found(1);gmsg('Oui : '+game.q.answer,'ok');later(nextRound)}
+  else if(wrong()){gmsg('Ce n\'est pas ce mot. Essaie encore ou passe.','no');v.select()}
+}
+function skipWord(){if(game.lock)return;gmsg('La réponse était : '+game.q.answer);later(nextRound)}
+function drawLetters(){
+  const p=game.p,used=new Set(game.pick);
+  document.getElementById('gbody').innerHTML='<p class="gask">'+(p.byWord?'Remets les mots dans l\'ordre.':'Remets les lettres dans l\'ordre.')+'</p>'+clueHtml(game.q.clues[0])
+    +'<div class="gslots" aria-label="Ta réponse">'+p.right.map((_,i)=>i<game.pick.length?'<button class="gt on" onclick="unpick('+i+')" aria-label="Retirer '+esc(p.mixed[game.pick[i]])+'">'+esc(p.mixed[game.pick[i]])+'</button>':'<span class="gt slot"></span>').join('')+'</div>'
+    +'<div class="gslots">'+p.mixed.map((x,i)=>'<button class="gt" onclick="pickPiece('+i+')"'+(used.has(i)?' disabled':'')+'>'+esc(x)+'</button>').join('')+'</div>'
+    +'<div id="gmsg" class="gmsg" role="status"></div><div class="row"><button class="btn" onclick="skipWord()">Passer</button></div>';
+}
+function unpick(i){if(game.lock)return;game.pick.splice(i,1);drawLetters()}
+function pickPiece(i){
+  if(game.lock||game.pick.includes(i))return;game.pick.push(i);drawLetters();
+  const p=game.p;if(game.pick.length<p.right.length)return;
+  if(game.pick.every((k,j)=>p.mixed[k]===p.right[j])){found(1);gmsg('Oui : '+game.q.answer,'ok');later(nextRound)}
+  else if(wrong()){gmsg('Ce n\'est pas le bon ordre.','no');later(()=>{game.pick=[];drawLetters()})}
+}
+function drawPairs(){
+  const r=game.round,left=id=>r.left.find(l=>l.id===id).n-r.right.filter(x=>x.id===id&&game.done.has(x.k)).length;
+  document.getElementById('gbody').innerHTML='<p class="gask">Touche une donnée, puis sa réponse.</p><div class="gpairs"><div>'
+    +r.left.map((l,i)=>{const n=left(l.id);return'<button class="gp'+(game.sel===l.id?' sel':'')+'" onclick="pickLeft('+i+')" aria-pressed="'+(game.sel===l.id)+'"'+(n?'':' disabled')+'>'+gimg(l.img)+rich(l.text)+(l.n>1&&n?'<small>'+n+' réponse'+(n>1?'s':'')+' à trouver</small>':'')+'</button>'}).join('')
+    +'</div><div>'+r.right.map((x,i)=>'<button class="gp" onclick="pickRight('+i+')"'+(game.done.has(x.k)?' disabled':'')+'>'+gimg(x.img)+rich(x.text)+'</button>').join('')+'</div></div><div id="gmsg" class="gmsg" role="status"></div>';
+}
+function pickLeft(i){if(game.lock)return;game.sel=game.round.left[i].id;drawPairs()}
+function pickRight(i){
+  if(game.lock)return;const x=game.round.right[i];
+  if(game.sel===null){gmsg('Touche d\'abord une donnée, à gauche.');return}
+  if(x.id!==game.sel){if(wrong())gmsg('Ces deux-là ne vont pas ensemble.','no');return}
+  game.done.add(x.k);found(1);
+  if(game.round.right.filter(y=>y.id===x.id).every(y=>game.done.has(y.k)))game.sel=null;
+  drawPairs();gmsg('Oui !','ok');
+  if(game.done.size===game.round.right.length)later(nextRound);
+}
+function endGame(why){
+  if(!game||game.over)return;game.over=true;
+  document.getElementById('gclock-row').style.display='none';
+  const t=why==='lives'?'Tu n\'as plus de vie.':why==='time'?'Les 3 minutes sont passées.':'Partie arrêtée.';
+  document.getElementById('gbody').innerHTML='<div class="complt" style="display:block"><h2 style="font-size:20px;font-weight:500;margin-bottom:6px">'+t+'</h2><p style="font-size:16px;margin-bottom:6px">'+(game.found?game.found+' mot'+(game.found>1?'s':'')+' retrouvé'+(game.found>1?'s':'')+'.':'Aucun mot retrouvé cette fois.')+'</p><p style="font-size:16px;color:var(--tx2);margin-bottom:20px">'+(game.trial?'Essai : rien n\'est enregistré.':'Étudie encore 25 minutes pour gagner 5 vies et rejouer.')+'</p><button class="btn bp" onclick="leaveGame()">'+(game.trial?'Retour au paquet':'Retour aux cartes')+'</button></div>';
+}
+function quitGame(){if(game&&!game.over&&!confirm('Arrêter la partie ? Il faudra étudier 25 minutes pour rejouer.'))return;leaveGame()}
+function leaveGame(){const b=game?game.back:'vs';game=null;showV(b);renderGameBar()}
+
+// Réglage de l'enseignant : vies de départ, pour tous ses paquets
+function readTeacherLives(){return teacherLives}
+async function loadTeacherLives(){
+  const{data,error}=await sb.from('flash_teacher_settings').select('game_lives').eq('user_id',user.id).maybeSingle();
+  hasV11=!error;teacherLives=(data&&data.game_lives)||FlashGames.RULES.startLives;
+  document.getElementById('home-opts').style.display=hasV11?'':'none';document.getElementById('glives-n').value=teacherLives;
+}
+async function saveTeacherLives(){
+  const el=document.getElementById('glives-n'),v=parseInt(el.value,10),n=Number.isFinite(v)?Math.min(10,Math.max(1,v)):teacherLives;el.value=n;
+  if(n===teacherLives)return;
+  const{error}=await sb.from('flash_teacher_settings').upsert({user_id:user.id,game_lives:n});
+  if(error){el.value=teacherLives;toast('Erreur : '+error.message);return}
+  teacherLives=n;toast('Vies de départ : '+n+', pour tous vos paquets');
+}
 
 // INIT
 (async()=>{

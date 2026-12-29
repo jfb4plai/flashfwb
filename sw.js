@@ -3,10 +3,10 @@
 // - Les données (Supabase) ne passent JAMAIS par ce cache : elles sont gardées dans IndexedDB par l'app (index.html).
 // - Les images d'autres sites (ARASAAC...) sont gardées par l'app dans IMG (bouton « Préparer pour le hors ligne ») ;
 //   ce worker les relit de IMG avant d'aller sur le réseau.
-const CACHE='flashplai-shell-v4';
+const CACHE='flashplai-shell-v5';
 const IMG='flashplai-img-v1';
 const FONTS=['AMS-Regular','Caligraphic-Bold','Caligraphic-Regular','Fraktur-Bold','Fraktur-Regular','Main-Bold','Main-BoldItalic','Main-Italic','Main-Regular','Math-BoldItalic','Math-Italic','SansSerif-Bold','SansSerif-Italic','SansSerif-Regular','Script-Regular','Size1-Regular','Size2-Regular','Size3-Regular','Size4-Regular','Typewriter-Regular'];
-const SHELL=['/','/index.html','/config.js','/offline-core.js','/plai-logo.jpg','/icon-192.png','/icon-512.png','/manifest.webmanifest',
+const SHELL=['/','/index.html','/config.js','/offline-core.js','/games-core.js','/plai-logo.jpg','/icon-192.png','/icon-512.png','/manifest.webmanifest',
   '/vendor/supabase.js','/vendor/katex/katex.min.js','/vendor/katex/katex.min.css',
   ...FONTS.map(f=>'/vendor/katex/fonts/KaTeX_'+f+'.woff2')];
 const TIMEOUT_MS=4000; // réseau lent : on sert la copie locale au bout de 4 s
